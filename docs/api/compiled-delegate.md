@@ -9,7 +9,7 @@ nav_order: 9
 
 # CompiledDelegate
 
-Fast invocation wrappers for compiled delegates. Eliminates the overhead of `DynamicInvoke` by extracting parameter values and calling the delegate directly. Supports sync, async, single-parameter, and multi-parameter signatures.
+Fast invocation wrappers for compiled delegates. Eliminates the overhead of `DynamicInvoke` by extracting the parameter value and calling the delegate directly. A rule takes exactly one parameter, so only single-parameter signatures (sync and async) are supported.
 
 ```csharp
 internal abstract class CompiledDelegate
@@ -17,8 +17,6 @@ internal sealed class CompiledFunc<TParam, TReturn> : CompiledDelegate
 internal sealed class CompiledAction<TParam> : CompiledDelegate
 internal sealed class CompiledAsyncFunc<TParam, TReturn> : CompiledDelegate
 internal sealed class CompiledAsyncAction<TParam> : CompiledDelegate
-internal sealed class CompiledMultiParamDelegate : CompiledDelegate
-internal sealed class CompiledAsyncMultiParamDelegate : CompiledDelegate
 internal static class CompiledDelegateFactory
 ```
 
@@ -28,8 +26,7 @@ internal static class CompiledDelegateFactory
 - **Abstract base** (`CompiledDelegate`) with a single `Invoke(object?)` method
 - **Typed wrappers** for single-parameter delegates avoid `DynamicInvoke` overhead
 - **Async wrappers** support both sync-blocking (`Invoke`) and true async (`InvokeAsync`) paths
-- **Multi-parameter delegates** fall back to `DynamicInvoke` (slower but necessary)
-- **`CompiledDelegateFactory`** uses reflection to auto-detect the correct wrapper type
+- **`CompiledDelegateFactory`** uses reflection to auto-detect the correct wrapper type, and throws `NotSupportedException` for a delegate that does not have exactly one parameter
 - Marked with `[RequiresUnreferencedCode]` — may not work with trimming or AOT
 
 ---
@@ -98,38 +95,6 @@ await del.InvokeAsync("log entry");  // async
 
 ---
 
-## Multi-Parameter Wrappers
-
-### `CompiledMultiParamDelegate`
-
-Wraps any delegate with **more than one parameter**. Falls back to `DynamicInvoke`.
-
-```csharp
-Func<int, int, int> add = (a, b) => a + b;
-var del = new CompiledMultiParamDelegate(add);
-
-// Parameter is expected to be RuleParameter[]
-var result = del.Invoke(new[]
-{
-    new RuleParameter("a", typeof(int), 5),
-    new RuleParameter("b", typeof(int), 3)
-}); // returns 8 (as object?)
-```
-
-### `CompiledAsyncMultiParamDelegate`
-
-Wraps async multi-parameter delegates.
-
-```csharp
-Func<int, int, Task<int>> addAsync = async (a, b) => { await Task.Yield(); return a + b; };
-var del = new CompiledAsyncMultiParamDelegate(addAsync);
-
-var result = del.Invoke(new[] { new RuleParameter("a", typeof(int), 5), new RuleParameter("b", typeof(int), 3) });
-var resultAsync = await del.InvokeAsync(new[] { ... });
-```
-
----
-
 ## CompiledDelegateFactory
 
 ### Methods
@@ -144,7 +109,7 @@ public static CompiledDelegate Wrap(Delegate del)
 
 **Detection logic:**
 
-1. If the delegate has **more than 1 parameter** → `CompiledMultiParamDelegate` or `CompiledAsyncMultiParamDelegate`
+1. If the delegate does **not** have exactly 1 parameter → throws `NotSupportedException`
 2. If the return type is `Task` → `CompiledAsyncAction<TParam>`
 3. If the return type is `Task<T>` → `CompiledAsyncFunc<TParam, T>`
 4. If the return type is `void` → `CompiledAction<TParam>`
@@ -191,18 +156,19 @@ var syncResult = compiledAsync.Invoke(5); // 10
 var asyncResult = await ((CompiledAsyncFunc<int, int>)compiledAsync).InvokeAsync(5); // 10
 ```
 
-### Multi-parameter fallback
+### Delegates with more than one parameter are rejected
 
 ```csharp
 Func<string, int, bool> checkLength = (s, max) => s.Length <= max;
-var compiled = CompiledDelegateFactory.Wrap(checkLength);
 
-// Must use RuleParameter[] for multi-parameter delegates
-var result = compiled.Invoke(new[]
-{
-    new RuleParameter("s", typeof(string), "hello"),
-    new RuleParameter("max", typeof(int), 10)
-}); // true
+// A rule takes exactly one parameter — Wrap throws for anything else
+CompiledDelegateFactory.Wrap(checkLength); // ❌ NotSupportedException
+
+// Wrap the extra values in a single type instead
+public record LengthCheck(string Text, int Max);
+Func<LengthCheck, bool> ok = c => c.Text.Length <= c.Max;
+var compiled = CompiledDelegateFactory.Wrap(ok);
+var result = compiled.Invoke(new LengthCheck("hello", 10)); // true
 ```
 
 ### Integration with Rule execution
@@ -235,10 +201,10 @@ var result = compiled.Invoke(customer); // true / false (as object?)
 | `Func<T, R>` | `CompiledFunc<T, R>` | Direct cast + call (fast) |
 | `Action<T>` | `CompiledAction<T>` | Direct cast + call (fast) |
 | `Func<T, Task<R>>` | `CompiledAsyncFunc<T, R>` | Direct cast + block/await |
-| `Func<T1, T2, R>` | `CompiledMultiParamDelegate` | `DynamicInvoke` (slower) |
-| `Func<T1, T2, Task<R>>` | `CompiledAsyncMultiParamDelegate` | `DynamicInvoke` + block/await |
+| `Func<T, Task>` | `CompiledAsyncAction<T>` | Direct cast + block/await |
 
-For best performance, prefer **single-parameter** expressions in rules. Multi-parameter support exists for flexibility but incurs reflection overhead.
+Every rule delegate takes exactly one parameter and is invoked through a typed wrapper —
+no `DynamicInvoke`. To pass several values, wrap them in a struct or class.
 
 ---
 

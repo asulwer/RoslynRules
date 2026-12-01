@@ -28,24 +28,24 @@ public class RuleExecutedEventArgs : EventArgs
 
 ## RuleExecutingEventArgs
 
-Fired before a rule executes. Allows cancellation and provides access to the rule and its parameters.
+Fired before a rule executes. Allows cancellation and provides access to the rule and its parameter.
 
 ### Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `Rule` | `Rule` | The rule about to execute (read-only) |
-| `Parameters` | `RuleParameter[]` | The parameters passed to the rule (read-only) |
+| `Parameter` | `RuleParameter` | The single parameter passed to the rule (read-only) |
 | `Cancel` | `bool` | When `true`, skips rule execution and returns a `RuleResult` with `Success = true` |
 | `CancelReason` | `string?` | Optional reason logged when cancellation occurs |
 
 ### Constructor
 
 ```csharp
-public RuleExecutingEventArgs(Rule rule, RuleParameter[] parameters)
+public RuleExecutingEventArgs(Rule rule, RuleParameter parameter)
 ```
 
-Throws `ArgumentNullException` if `rule` or `parameters` is null.
+Throws `ArgumentNullException` if `rule` or `parameter` is null.
 
 ---
 
@@ -90,7 +90,7 @@ var rule = new Rule
 rule.OnRuleExecuting += (sender, args) =>
 {
     Console.WriteLine($"About to execute: {args.Rule.Description}");
-    Console.WriteLine($"Parameters: {string.Join(", ", args.Parameters.Select(p => $"{p.Name}={p.Value}"))}");
+    Console.WriteLine($"Parameter: {args.Parameter.Name}={args.Parameter.Value}");
 
     // Skip execution during maintenance windows
     if (IsMaintenanceWindow())
@@ -100,8 +100,7 @@ rule.OnRuleExecuting += (sender, args) =>
     }
 
     // Skip if user is in bypass list
-    var userParam = args.Parameters.FirstOrDefault(p => p.Name == "user");
-    if (userParam?.Value is User user && bypassList.Contains(user.Id))
+    if (args.Parameter.Name == "user" && args.Parameter.Value is User user && bypassList.Contains(user.Id))
     {
         args.Cancel = true;
         args.CancelReason = "User in bypass list";

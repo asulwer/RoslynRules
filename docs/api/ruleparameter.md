@@ -95,44 +95,44 @@ var results = workflow.Execute(executeParams);
 
 ---
 
-## Multiple Parameters
+## One Parameter per Rule
 
-RoslynRules supports up to **16 parameters**. Pass multiple `RuleParameter` instances to `Compile` and `Execute`.
+A rule takes **exactly one** `RuleParameter`. To use several values, wrap them in a struct/class
+and reference its members in the expression.
 
 ```csharp
-var parameters = new[]
+public sealed class Person
 {
-    new RuleParameter("name", typeof(string), "Alice"),
-    new RuleParameter("age", typeof(int), 25)
-};
+    public string Name { get; set; } = "";
+    public int Age { get; set; }
+}
+
+var parameter = new RuleParameter("p", typeof(Person), new Person { Name = "Alice", Age = 25 });
 
 var rule = new Rule
 {
     Description = "Adult named Alice",
-    Expression = "name.Length > 0 && age >= 18"
+    Expression = "p.Name.Length > 0 && p.Age >= 18"
 };
 
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(new RuleParameter("p", typeof(Person)));
+var result = workflow.Execute(parameter).First();
 ```
 
-**Parameter names in expressions** must match exactly:
+**The parameter name in the expression** must match exactly:
 
 ```csharp
-// Expression uses the parameter names directly
-var rule = new Rule { Expression = "x > y" };
+// Expression references the single parameter by name
+var rule = new Rule { Expression = "point.X > point.Y" };
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(new[] {
-    new RuleParameter("x", typeof(int), 10),
-    new RuleParameter("y", typeof(int), 5)
-});
+workflow.Compile(new RuleParameter("point", typeof(Point)));
 ```
 
 **Limitations:**
-- Maximum 16 parameters (standard .NET `Func`/`Action` delegate limit)
-- Parameter names must be valid C# identifiers
-- Parameter types must be serializable to the compiler's context
+- Exactly one parameter per rule — wrap multiple values in a struct/class
+- The parameter name must be a valid C# identifier
+- The parameter type must be resolvable in the compiler's context
 
 ---
 

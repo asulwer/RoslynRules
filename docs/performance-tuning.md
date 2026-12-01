@@ -148,15 +148,14 @@ await foreach (var batch in workflow.ExecuteBufferedAsync(parameters, bufferSize
 
 ---
 
-## Multi-Parameter Optimization
+## One Parameter per Rule
 
-Multi-parameter rules use `DynamicInvoke` (slower than direct calls). For hot paths, prefer single-parameter wrappers:
+A rule takes exactly one parameter, invoked through a typed delegate directly (no
+`DynamicInvoke`). When a rule needs several values, wrap them in a struct or class and
+reference its members in the expression:
 
 ```csharp
-// Slower: multi-parameter
-var rule = new Rule { Expression = "price > 0 && quantity > 0" };
-
-// Faster: single wrapper parameter (if called frequently)
+// One parameter holds every input
 public record OrderInput(decimal Price, int Quantity);
 var rule = new Rule { Expression = "input.Price > 0 && input.Quantity > 0" };
 ```

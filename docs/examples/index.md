@@ -15,7 +15,7 @@ Quick-reference code snippets for common scenarios.
 - [Basic Boolean Rule](#basic-boolean-rule)
 - [Rule with Action](#rule-with-action)
 - [Parent with Child Rules](#parent-with-child-rules)
-- [Multiple Parameters](#multiple-parameters)
+- [Wrapping Multiple Values](#wrapping-multiple-values)
 - [Async Rule](#async-rule)
 - [Returning Multiple Values](#returning-multiple-values)
 - [Workflow with Multiple Rules](#workflow-with-multiple-rules)
@@ -94,48 +94,46 @@ parent.ChildRules.Add(child1);
 parent.ChildRules.Add(child2);
 ```
 
-## Multiple Parameters
+## Wrapping Multiple Values
 
-Pass multiple parameters directly — up to 16.
+A rule takes **exactly one** parameter. When a rule needs several values, wrap them in a
+struct or class and pass one `RuleParameter` of that type; the expression references the
+wrapper's members.
 
 ```csharp
+public record Order(decimal Price, int Quantity);
+
 var rule = new Rule
 {
     Description = "Price check",
-    Expression = "price > 0 && quantity > 0",
+    Expression = "order.Price > 0 && order.Quantity > 0",
     IsActive = true
 };
 
-var parameters = new[]
-{
-    new RuleParameter("price", typeof(decimal), 9.99m),
-    new RuleParameter("quantity", typeof(int), 5)
-};
+var parameter = new RuleParameter("order", typeof(Order), new Order(9.99m, 5));
 
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
-var result = workflow.Execute(parameters).First();
+var result = workflow.Execute(parameter).First();
 // result.Success = true
 ```
 
-**Parameter names in expressions** match exactly:
+**Member names in expressions** match the wrapper's members exactly:
 
 ```csharp
+public record Pair(int X, int Y);
+
 var rule = new Rule
 {
-    Expression = "x > y"
+    Expression = "pair.X > pair.Y"
 };
 
-var parameters = new[]
-{
-    new RuleParameter("x", typeof(int), 10),
-    new RuleParameter("y", typeof(int), 5)
-};
+var parameter = new RuleParameter("pair", typeof(Pair), new Pair(10, 5));
 
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-workflow.Execute(parameters); // first result Success = true
+workflow.Compile(parameter);
+workflow.Execute(parameter); // first result Success = true
 ```
 
 ## Async Rule
@@ -241,13 +239,10 @@ workflow.Rules.Add(authRule);
 workflow.Rules.Add(adminRule);
 workflow.Rules.Add(discountRule);
 
-workflow.Compile(new[] { new RuleParameter("user", typeof(User)) });
+workflow.Compile(new RuleParameter("user", typeof(User)));
 
 // Auth → Admin → Discount (dependency order)
-var results = workflow.Execute(new[]
-{
-    new RuleParameter("user", typeof(User), currentUser)
-});
+var results = workflow.Execute(new RuleParameter("user", typeof(User), currentUser));
 ```
 
 **Key points:**
@@ -292,10 +287,7 @@ dynamic customer = new ExpandoObject();
 customer.Name = "Alice";
 customer.Age = 25;
 
-var parameters = new[]
-{
-    new RuleParameter("customer", typeof(object), customer)
-};
+var parameter = new RuleParameter("customer", typeof(object), customer);
 
 var rule = new Rule
 {
@@ -305,9 +297,9 @@ var rule = new Rule
 };
 
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters, new[] { "System.Dynamic" });
+workflow.Compile(parameter, new[] { "System.Dynamic" });
 
-var result = workflow.Execute(parameters).First();
+var result = workflow.Execute(parameter).First();
 // result.Success = true
 ```
 

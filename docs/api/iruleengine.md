@@ -21,13 +21,15 @@ public interface IRuleEngine
 
 | Method | Returns | Use Case |
 |--------|---------|----------|
-| `Compile(params, namespaces?)` | `void` | One-time compilation |
-| `Execute(params)` | `IEnumerable<RuleResult>` | Sequential execution |
-| `ExecuteAsync(params, ct)` | `IAsyncEnumerable<RuleResult>` | Streaming async |
-| `ExecuteParallel(params)` | `RuleResult[]` | CPU-bound parallel |
-| `ExecuteParallelAsync(params, ct)` | `Task<RuleResult[]>` | Async parallel |
+| `Compile(parameter, namespaces?)` | `void` | One-time compilation |
+| `Execute(parameter)` | `IEnumerable<RuleResult>` | Sequential execution |
+| `ExecuteAsync(parameter, ct)` | `IAsyncEnumerable<RuleResult>` | Streaming async |
+| `ExecuteParallel(parameter)` | `RuleResult[]` | CPU-bound parallel |
+| `ExecuteParallelAsync(parameter, ct)` | `Task<RuleResult[]>` | Async parallel |
 | `Validate()` | `void` | Pre-compile validation (throws) |
 | `ValidateAll()` | `ValidationError[]` | Pre-compile validation (returns) |
+
+Every method takes a single `RuleParameter`. Wrap multiple values in a struct or class.
 
 ---
 
@@ -45,7 +47,7 @@ services.AddSingleton<IRuleEngine, RuleBatch>();
 
 ```csharp
 var mock = new Mock<IRuleEngine>();
-mock.Setup(x => x.Execute(It.IsAny<RuleParameter[]>()))
+mock.Setup(x => x.Execute(It.IsAny<RuleParameter>()))
     .Returns(new[] { new RuleResult(true) });
 
 var service = new MyService(mock.Object);

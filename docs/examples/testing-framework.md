@@ -51,14 +51,20 @@ var result = test.Run();
 // result.Exception = null
 ```
 
-### Testing with Multiple Inputs
+### Testing with Multiple Values
+
+A rule takes exactly one parameter, so wrap multiple values in a struct or class and
+supply that single input.
 
 ```csharp
+public record ValidationInput(Customer Customer, Config Config);
+
+var input = new ValidationInput(
+    new Customer { Age = 25 },
+    new Config { MinAge = 18 });
+
 var test = RuleTest.For(complexRule)
-    .WithInput("customer", new Customer { Age = 25 })
-    .WithInput("config", new Config { MinAge = 18 })
-    // Note: Rules only supports one parameter at runtime
-    // Wrap multiple values in a struct/class
+    .WithInput("input", input)   // one parameter wrapping both values
     .ExpectSuccess();
 ```
 
@@ -356,14 +362,11 @@ public void AdultRule_WithAdultCustomer_ShouldPass()
         IsActive = true
     };
 
-    var parameters = new[]
-    {
-        new RuleParameter("customer", typeof(Customer), new Customer { Age = 25 })
-    };
+    var parameter = new RuleParameter("customer", typeof(Customer), new Customer { Age = 25 });
 
     var workflow = new Workflow { Rules = { rule } };
-    workflow.Compile(parameters);
-    var result = workflow.Execute(parameters).First();
+    workflow.Compile(parameter);
+    var result = workflow.Execute(parameter).First();
 
     // Framework assertions
     result.ShouldPass();
@@ -406,7 +409,7 @@ public void ComplexRule_ShouldBehaveCorrectly()
 public class AgeRuleTests
 {
     private readonly Workflow _workflow;
-    private readonly RuleParameter[] _parameters;
+    private readonly RuleParameter _parameter;
 
     public AgeRuleTests()
     {
@@ -416,24 +419,24 @@ public class AgeRuleTests
             Expression = "customer.Age >= 18",
             IsActive = true
         };
-        _parameters = new[] { new RuleParameter("customer", typeof(Customer), default) };
+        _parameter = new RuleParameter("customer", typeof(Customer), default);
         _workflow = new Workflow { Rules = { rule } };
-        _workflow.Compile(_parameters);
+        _workflow.Compile(_parameter);
     }
 
     [Fact]
     public void WithAdult_ShouldPass() =>
-        _workflow.Execute(new[] { new RuleParameter("customer", typeof(Customer), new Customer { Age = 25 }) })
+        _workflow.Execute(new RuleParameter("customer", typeof(Customer), new Customer { Age = 25 }))
             .First().ShouldPass();
 
     [Fact]
     public void WithMinor_ShouldFail() =>
-        _workflow.Execute(new[] { new RuleParameter("customer", typeof(Customer), new Customer { Age = 16 }) })
+        _workflow.Execute(new RuleParameter("customer", typeof(Customer), new Customer { Age = 16 }))
             .First().ShouldFail();
 
     [Fact]
     public void WithBoundary_ShouldPass() =>
-        _workflow.Execute(new[] { new RuleParameter("customer", typeof(Customer), new Customer { Age = 18 }) })
+        _workflow.Execute(new RuleParameter("customer", typeof(Customer), new Customer { Age = 18 }))
             .First().ShouldPass();
 }
 ```

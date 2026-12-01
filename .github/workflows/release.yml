@@ -47,6 +47,9 @@ jobs:
       - name: Pack RoslynRules.Xml
         run: dotnet pack './RoslynRules.Xml/RoslynRules.Xml.csproj' --configuration Release --no-build --output ./nuget_packages
 
+      - name: Pack RoslynRules.SourceGenerator
+        run: dotnet pack './RoslynRules.SourceGenerator/RoslynRules.SourceGenerator.csproj' --configuration Release --no-build --output ./nuget_packages
+
       - name: Publish NuGet packages to NuGet.org
         continue-on-error: true
         env:

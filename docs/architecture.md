@@ -21,7 +21,7 @@ Expression string
       ↓
 [AssemblyLoadContext] → Load into collectible ALC
       ↓
-[Delegate] → Typed Func<T1,...,T16,TReturn>
+[Delegate] → Typed Func<T,TReturn>
       ↓
 [Execution] → Direct invocation (no reflection, no interpreters)
 ```
@@ -59,9 +59,9 @@ This catches:
 When you call `Workflow.Compile()`, the workflow compiles each of its rules. For every
 rule, RoslynRules:
 
-1. **Builds a delegate signature** from your parameter types:
-   - 1-16 parameters → `Func<T1,...,T16,TReturn>` or `Action<T1,...,T16>`
-   - Async expressions → `Func<Task<TReturn>>` or `Func<Task>`
+1. **Builds a delegate signature** from your single parameter type:
+   - One parameter → `Func<T,TReturn>` or `Action<T>`
+   - Async expressions → `Func<T,Task<TReturn>>` or `Func<T,Task>`
 
 2. **Generates a complete C# source file** wrapping your expression:
    ```csharp
@@ -104,8 +104,8 @@ Subsequent calls with the same signature return the cached delegate instantly.
 ## Execution Model
 
 The compiled delegate held by each rule is an internal implementation detail (the
-`CompiledDelegate` hierarchy is `internal`). Single-parameter rules use a direct typed
-invoke; multi-parameter rules dispatch via `DynamicInvoke`. The snippets below show the
+`CompiledDelegate` hierarchy is `internal`). A rule takes exactly one parameter, so it
+uses a direct typed invoke — no `DynamicInvoke`. The snippets below show the
 **public** execution surface that drives that machinery.
 
 ### Sequential

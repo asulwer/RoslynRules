@@ -68,8 +68,8 @@ var entity = await db.Workflows.FirstAsync();
 // Convert to sealed domain model for execution
 var workflow = entity.ToDomainModel();
 
-workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
-var results = workflow.Execute(new[] { new RuleParameter("customer", typeof(Customer), customer) });
+workflow.Compile(new RuleParameter("customer", typeof(Customer)));
+var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), customer));
 ```
 
 ## Architecture

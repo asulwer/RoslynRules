@@ -58,14 +58,14 @@ public record ValidationError(string Message, ValidationErrorType ErrorType, Gui
 ## Usage
 
 ```csharp
-var compileParams = new[] { new RuleParameter("customer", typeof(Customer)) };
-var executeParams = new[] { new RuleParameter("customer", typeof(Customer), customer) };
+var compileParam = new RuleParameter("customer", typeof(Customer));
+var executeParam = new RuleParameter("customer", typeof(Customer), customer);
 
 try
 {
     workflow.Validate();
-    workflow.Compile(compileParams);
-    var results = workflow.Execute(executeParams);
+    workflow.Compile(compileParam);
+    var results = workflow.Execute(executeParam);
 }
 catch (SyntaxErrorException ex)
 {

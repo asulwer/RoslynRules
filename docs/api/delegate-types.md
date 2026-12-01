@@ -9,15 +9,13 @@ nav_order: 7
 
 # Delegate Types
 
-RoslynRules supports **up to 16 input parameters** per expression or action. Single-parameter
-signatures take a fast, strongly-typed path; multi-parameter signatures (2–16 parameters) are
-supported as well. To return multiple values from a single rule, wrap them in a struct or class.
+RoslynRules takes **exactly one input parameter** per expression or action. That single
+parameter is invoked through a fast, strongly-typed delegate. To pass several inputs — or to
+return several values — wrap them in a struct or class.
 
 ---
 
 ## Supported Signatures
-
-Single-parameter signatures (fastest path):
 
 | Type | Delegate | Example |
 |------|----------|---------|
@@ -27,14 +25,15 @@ Single-parameter signatures (fastest path):
 | **Async Expression** | `Func<TParam, Task<bool>>` | `Func<Customer, Task<bool>>` |
 | **Async Action** | `Func<TParam, Task>` | `Func<Customer, Task>` |
 
-Multi-parameter signatures (up to 16 parameters) follow the same shapes:
+To combine multiple inputs, wrap them in one type and reference its members in the
+expression:
 
-| Type | Delegate | Example |
-|------|----------|---------|
-| **Expression** | `Func<T1, …, Tn, bool>` | `Func<Customer, Order, bool>` |
-| **Action** | `Action<T1, …, Tn>` | `Action<Customer, Order>` |
-| **Async Expression** | `Func<T1, …, Tn, Task<bool>>` | `Func<Customer, Order, Task<bool>>` |
-| **Async Action** | `Func<T1, …, Tn, Task>` | `Func<Customer, Order, Task>` |
+```csharp
+public record Order(Customer Customer, decimal Amount);
+
+// Expression over the single wrapper parameter
+"order.Customer.IsActive && order.Amount > 0"
+```
 
 ---
 

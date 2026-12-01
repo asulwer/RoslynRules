@@ -34,9 +34,10 @@ public class RuleTemplate
 
 ### Methods
 
-#### `Instantiate(Dictionary<string, object>, ExpressionCompiler, RuleParameter[], string[], AssemblyReferenceProvider?)`
+#### `Instantiate(Dictionary<string, object>, ExpressionCompiler, RuleParameter, string[], AssemblyReferenceProvider?)`
 
-Creates a compiled `Rule` from the template with placeholder values substituted. The trailing
+Creates a compiled `Rule` from the template with placeholder values substituted. The template
+compiles against a single `RuleParameter`. The trailing
 `AssemblyReferenceProvider? referenceProvider = null` argument is optional and controls
 compilation sandboxing.
 
@@ -49,7 +50,8 @@ var template = new RuleTemplate
 template.Placeholders.Add("minAge", PlaceholderKind.Value);
 
 var values = new Dictionary<string, object> { ["minAge"] = 18 };
-var rule = template.Instantiate(values, compiler, parameters, Array.Empty<string>());
+var parameter = new RuleParameter("customer", typeof(Customer));
+var rule = template.Instantiate(values, compiler, parameter, Array.Empty<string>());
 ```
 
 #### `ExtractPlaceholders()`

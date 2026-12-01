@@ -22,7 +22,7 @@ rule.OnRuleExecuting += (sender, args) =>
 {
     Console.WriteLine($"About to execute: {args.Rule.Description}");
     
-    if (args.Parameters[0].Value is Customer c && c.Name == "SkipMe")
+    if (args.Parameter.Value is Customer c && c.Name == "SkipMe")
     {
         args.Cancel = true;
         args.CancelReason = "Customer opted out";

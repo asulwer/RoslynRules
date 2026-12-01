@@ -164,7 +164,7 @@ GC.WaitForPendingFinalizers();
 **Fix:** You must re-compile with parameter types after loading:
 ```csharp
 var workflow = JsonRuleLoader.LoadWorkflowFromFile("rules.json");
-workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
+workflow.Compile(new RuleParameter("customer", typeof(Customer)));
 ```
 
 ---

@@ -40,6 +40,13 @@ public class ValidationError
     public string Field { get; set; } = "";
     public string Message { get; set; } = "";
 }
+
+// A rule takes exactly one parameter — wrap the form and its error list together
+public class RegistrationContext
+{
+    public RegistrationForm Form { get; set; } = new();
+    public List<ValidationError> Errors { get; set; } = new();
+}
 ```
 
 ### Rules
@@ -48,36 +55,36 @@ public class ValidationError
 var emailRule = new Rule
 {
     Description = "Email format",
-    Expression = @"System.Text.RegularExpressions.Regex.IsMatch(form.Email, @""^[^@\s]+@[^@\s]+\.[^@\s]+$"")",
-    Action = @"errors.Add(new ValidationError { Field = "Email", Message = "Invalid email format" })"
+    Expression = @"System.Text.RegularExpressions.Regex.IsMatch(ctx.Form.Email, @""^[^@\s]+@[^@\s]+\.[^@\s]+$"")",
+    Action = @"ctx.Errors.Add(new ValidationError { Field = "Email", Message = "Invalid email format" })"
 };
 
 var passwordLengthRule = new Rule
 {
     Description = "Password length",
-    Expression = "form.Password.Length >= 8",
-    Action = @"errors.Add(new ValidationError { Field = "Password", Message = "Password must be at least 8 characters" })"
+    Expression = "ctx.Form.Password.Length >= 8",
+    Action = @"ctx.Errors.Add(new ValidationError { Field = "Password", Message = "Password must be at least 8 characters" })"
 };
 
 var passwordMatchRule = new Rule
 {
     Description = "Password match",
-    Expression = "form.Password == form.ConfirmPassword",
-    Action = @"errors.Add(new ValidationError { Field = "ConfirmPassword", Message = "Passwords do not match" })"
+    Expression = "ctx.Form.Password == ctx.Form.ConfirmPassword",
+    Action = @"ctx.Errors.Add(new ValidationError { Field = "ConfirmPassword", Message = "Passwords do not match" })"
 };
 
 var ageRule = new Rule
 {
     Description = "Minimum age",
-    Expression = "form.Age >= 13",
-    Action = @"errors.Add(new ValidationError { Field = "Age", Message = "Must be at least 13 years old" })"
+    Expression = "ctx.Form.Age >= 13",
+    Action = @"ctx.Errors.Add(new ValidationError { Field = "Age", Message = "Must be at least 13 years old" })"
 };
 
 var countryRule = new Rule
 {
     Description = "Supported country",
-    Expression = "new[] { "US", "CA", "UK", "DE" }.Contains(form.Country)",
-    Action = @"errors.Add(new ValidationError { Field = "Country", Message = "Country not supported" })"
+    Expression = "new[] { "US", "CA", "UK", "DE" }.Contains(ctx.Form.Country)",
+    Action = @"ctx.Errors.Add(new ValidationError { Field = "Country", Message = "Country not supported" })"
 };
 
 var validationWorkflow = new Workflow
@@ -99,17 +106,13 @@ var form = new RegistrationForm
     Country = "US"
 };
 
-var errors = new List<ValidationError>();
-var parameters = new[]
-{
-    new RuleParameter("form", typeof(RegistrationForm), form),
-    new RuleParameter("errors", typeof(List<ValidationError>), errors)
-};
+var ctx = new RegistrationContext { Form = form };
+var parameter = new RuleParameter("ctx", typeof(RegistrationContext), ctx);
 
 validationWorkflow.Validate();
-validationWorkflow.Compile(parameters);
+validationWorkflow.Compile(parameter);
 
-var results = validationWorkflow.Execute(parameters).ToList();
+var results = validationWorkflow.Execute(parameter).ToList();
 
 if (results.All(r => r.Success))
 {
@@ -117,7 +120,7 @@ if (results.All(r => r.Success))
 }
 else
 {
-    foreach (var error in errors)
+    foreach (var error in ctx.Errors)
     {
         Console.WriteLine($"{error.Field}: {error.Message}");
     }
@@ -128,7 +131,7 @@ else
 
 - Each rule validates one field
 - `Action` adds error messages only on failure (inverted logic)
-- `errors` list is mutated by rules
+- The `ctx.Errors` list is mutated by rules
 - All rules run — not short-circuited — to collect all errors
 
 ## Transaction Screening
@@ -149,6 +152,13 @@ public class Transaction
     public bool IsFlagged { get; set; }
     public string RiskLevel { get; set; } = "low";
 }
+
+// A rule takes exactly one parameter — wrap the transaction and its blacklist together
+public class ScreeningContext
+{
+    public Transaction Transaction { get; set; } = new();
+    public HashSet<string> Blacklist { get; set; } = new();
+}
 ```
 
 ### Rules
@@ -158,7 +168,7 @@ public class Transaction
 var validateTransaction = new Rule
 {
     Description = "Validate transaction",
-    Expression = "transaction.Amount > 0 && !string.IsNullOrEmpty(transaction.MerchantId)",
+    Expression = "screen.Transaction.Amount > 0 && !string.IsNullOrEmpty(screen.Transaction.MerchantId)",
     IsActive = true
 };
 
@@ -167,8 +177,8 @@ var checkAmount = new Rule
 {
     Description = "Amount check",
     DependsOnRuleId = validateTransaction.Id,
-    Expression = "transaction.Amount < 10000",
-    Action = "transaction.RiskLevel = transaction.Amount > 5000 ? "medium" : "low"",
+    Expression = "screen.Transaction.Amount < 10000",
+    Action = "screen.Transaction.RiskLevel = screen.Transaction.Amount > 5000 ? "medium" : "low"",
     IsActive = true
 };
 
@@ -177,8 +187,8 @@ var checkMerchant = new Rule
 {
     Description = "Merchant check",
     DependsOnRuleId = validateTransaction.Id,
-    Expression = "!Blacklist.Contains(transaction.MerchantId)",
-    Action = @"transaction.IsFlagged = true",
+    Expression = "!screen.Blacklist.Contains(screen.Transaction.MerchantId)",
+    Action = @"screen.Transaction.IsFlagged = true",
     IsActive = true
 };
 
@@ -187,8 +197,8 @@ var checkGeography = new Rule
 {
     Description = "Geography check",
     DependsOnRuleId = checkAmount.Id,
-    Expression = @"!new[] { "CN", "KP", "IR" }.Contains(transaction.Country)",
-    Action = "transaction.IsFlagged = true",
+    Expression = @"!new[] { "CN", "KP", "IR" }.Contains(screen.Transaction.Country)",
+    Action = "screen.Transaction.IsFlagged = true",
     IsActive = true
 };
 
@@ -197,8 +207,8 @@ var riskAssessment = new Rule
 {
     Description = "Risk assessment",
     DependsOnRuleId = checkGeography.Id,
-    Expression = "!transaction.IsFlagged",
-    Action = @"transaction.RiskLevel = "approved"",
+    Expression = "!screen.Transaction.IsFlagged",
+    Action = @"screen.Transaction.RiskLevel = "approved"",
     IsActive = true
 };
 
@@ -224,16 +234,17 @@ var transaction = new Transaction
     Country = "US"
 };
 
-var parameters = new[]
+var screen = new ScreeningContext
 {
-    new RuleParameter("transaction", typeof(Transaction), transaction),
-    new RuleParameter("Blacklist", typeof(HashSet<string>), new HashSet<string> { "BAD_MERCH" })
+    Transaction = transaction,
+    Blacklist = new HashSet<string> { "BAD_MERCH" }
 };
+var parameter = new RuleParameter("screen", typeof(ScreeningContext), screen);
 
 fraudWorkflow.Validate();
-fraudWorkflow.Compile(parameters);
+fraudWorkflow.Compile(parameter);
 
-var results = fraudWorkflow.Execute(parameters).ToList();
+var results = fraudWorkflow.Execute(parameter).ToList();
 
 Console.WriteLine($"Risk Level: {transaction.RiskLevel}");
 Console.WriteLine($"Flagged: {transaction.IsFlagged}");
@@ -310,13 +321,10 @@ var user = new UserContext
     CreatedAt = DateTime.Now.AddMonths(-6)
 };
 
-var parameters = new[]
-{
-    new RuleParameter("user", typeof(UserContext), user)
-};
+var parameter = new RuleParameter("user", typeof(UserContext), user);
 
-featureWorkflow.Compile(parameters);
-var results = featureWorkflow.Execute(parameters).ToList();
+featureWorkflow.Compile(parameter);
+var results = featureWorkflow.Execute(parameter).ToList();
 
 // user.FeatureFlags now contains: ["new_dashboard"]
 // beta_api: not added (not enterprise)
@@ -392,10 +400,10 @@ var data = new ComplianceData
     DataRetentionExpired = false
 };
 
-var parameters = new[] { new RuleParameter("data", typeof(ComplianceData), data) };
+var parameter = new RuleParameter("data", typeof(ComplianceData), data);
 
-complianceWorkflow.Compile(parameters);
-var results = complianceWorkflow.Execute(parameters).ToList();
+complianceWorkflow.Compile(parameter);
+var results = complianceWorkflow.Execute(parameter).ToList();
 
 var allPassed = results.All(r => r.Success);
 Console.WriteLine($"Compliant: {allPassed}");
@@ -496,12 +504,12 @@ var ctx = new PricingContext
     OrderDate = new DateTime(2026, 11, 15)
 };
 
-var parameters = new[] { new RuleParameter("ctx", typeof(PricingContext), ctx) };
+var parameter = new RuleParameter("ctx", typeof(PricingContext), ctx);
 
 pricingWorkflow.Validate();
-pricingWorkflow.Compile(parameters);
+pricingWorkflow.Compile(parameter);
 
-var results = pricingWorkflow.Execute(parameters).ToList();
+var results = pricingWorkflow.Execute(parameter).ToList();
 
 // Calculation:
 // Base: 50 * 150 = 7500
@@ -534,6 +542,13 @@ public class ContentItem
     public string Severity { get; set; } = "none"; // none, low, medium, high
     public List<string> Violations { get; set; } = new();
 }
+
+// A rule takes exactly one parameter — wrap the item and its banned-word list together
+public class ModerationContext
+{
+    public ContentItem Content { get; set; } = new();
+    public string[] BannedWords { get; set; } = Array.Empty<string>();
+}
 ```
 
 ### Rules
@@ -542,24 +557,24 @@ public class ContentItem
 var spamCheck = new Rule
 {
     Description = "Spam detection",
-    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(content.Text, @""(click here|buy now|limited time)"")",
-    Action = @"content.Violations.Add("spam"); content.Severity = "low"",
+    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(ctx.Content.Text, @""(click here|buy now|limited time)"")",
+    Action = @"ctx.Content.Violations.Add("spam"); ctx.Content.Severity = "low"",
     IsActive = true
 };
 
 var hateSpeechCheck = new Rule
 {
     Description = "Hate speech",
-    Expression = @"!BannedWords.Any(word => content.Text.Contains(word))",
-    Action = @"content.Violations.Add("hate_speech"); content.Severity = "high"",
+    Expression = @"!ctx.BannedWords.Any(word => ctx.Content.Text.Contains(word))",
+    Action = @"ctx.Content.Violations.Add("hate_speech"); ctx.Content.Severity = "high"",
     IsActive = true
 };
 
 var personalInfoCheck = new Rule
 {
     Description = "PII detection",
-    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(content.Text, @""\b\d{3}-\d{2}-\d{4}\b"")",
-    Action = @"content.Violations.Add("pii"); content.Severity = "medium"",
+    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(ctx.Content.Text, @""\b\d{3}-\d{2}-\d{4}\b"")",
+    Action = @"ctx.Content.Violations.Add("pii"); ctx.Content.Severity = "medium"",
     IsActive = true
 };
 
@@ -581,14 +596,11 @@ var content = new ContentItem
 
 var bannedWords = new[] { "hate", "violence", "discrimination" };
 
-var parameters = new[]
-{
-    new RuleParameter("content", typeof(ContentItem), content),
-    new RuleParameter("BannedWords", typeof(string[]), bannedWords)
-};
+var ctx = new ModerationContext { Content = content, BannedWords = bannedWords };
+var parameter = new RuleParameter("ctx", typeof(ModerationContext), ctx);
 
-moderationWorkflow.Compile(parameters);
-var results = moderationWorkflow.Execute(parameters).ToList();
+moderationWorkflow.Compile(parameter);
+var results = moderationWorkflow.Execute(parameter).ToList();
 
 if (content.Violations.Any())
 {
