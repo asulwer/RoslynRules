@@ -16,16 +16,13 @@ namespace RoslynRules.Tests.Execution
     /// </summary>
     public class AsyncAndLoggingTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _namespaces;
         private readonly ExpressionCompiler _compiler;
 
         public AsyncAndLoggingTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             _namespaces = new[] { "RoslynRules.Tests", "System", "System.Threading.Tasks" };
             _compiler = TestCompiler.Instance;
         }
@@ -80,7 +77,7 @@ namespace RoslynRules.Tests.Execution
             var result = await rule.ExecuteAsync(_parameters);
 
             result.Success.Should().BeTrue();
-            var customer = (TestCustomer)_parameters[0].Value!;
+            var customer = (TestCustomer)_parameters.Value!;
             customer.IsAdult.Should().BeTrue();
         }
 

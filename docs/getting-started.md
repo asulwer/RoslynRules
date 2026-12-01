@@ -68,10 +68,7 @@ var workflow = new Workflow
 For **compilation**, only the parameter **type** and **name** are needed.
 
 ```csharp
-var compileParams = new[]
-{
-    RuleParameter.ForCompile("customer", typeof(Customer))
-};
+var compileParam = RuleParameter.ForCompile("customer", typeof(Customer));
 ```
 
 For **execution**, pass a parameter with a real value:
@@ -79,18 +76,19 @@ For **execution**, pass a parameter with a real value:
 ```csharp
 var customer = new Customer { Name = "Alice", Age = 25 };
 
-var executeParams = new[]
-{
-    RuleParameter.ForExecute("customer", typeof(Customer), customer)
-};
+var executeParam = RuleParameter.ForExecute("customer", typeof(Customer), customer);
 ```
 
-### Multiple Parameters
+### Wrapping Multiple Values
 
-Rules can accept multiple parameters directly — up to 16. Wrap the rule in a
-workflow and let the workflow compile it.
+A rule takes **exactly one** parameter. When a rule needs several values, wrap them in a
+small struct or class and pass one `RuleParameter` of that type; the expression references
+the wrapper's members. Wrap the rule in a workflow and let the workflow compile it.
 
 ```csharp
+// One type holds the former separate values
+public record Order(decimal Price, int Quantity);
+
 var workflow = new Workflow
 {
     Rules = new List<Rule>
@@ -98,18 +96,13 @@ var workflow = new Workflow
         new Rule
         {
             Description = "Price validation",
-            Expression = "price > 0 && quantity > 0"
+            Expression = "order.Price > 0 && order.Quantity > 0"
         }
     }
 };
 
-var parameters = new[]
-{
-    RuleParameter.ForCompile("price", typeof(decimal)),
-    RuleParameter.ForCompile("quantity", typeof(int))
-};
-
-workflow.Compile(parameters);
+// A single parameter: the Order wrapper
+workflow.Compile(RuleParameter.ForCompile("order", typeof(Order)));
 ```
 
 ### 5. Validate, Compile, Execute
@@ -118,11 +111,11 @@ workflow.Compile(parameters);
 // Catch errors before compiling
 workflow.Validate();
 
-// Compile once — types and names only
-workflow.Compile(compileParams);
+// Compile once — type and name only
+workflow.Compile(compileParam);
 
 // Execute many times with different values
-var results = workflow.Execute(executeParams);
+var results = workflow.Execute(executeParam);
 
 foreach (var result in results)
 {

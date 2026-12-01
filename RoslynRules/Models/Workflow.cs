@@ -1,4 +1,5 @@
 using RoslynRules.Abstractions;
+using RoslynRules.Aot;
 using RoslynRules.Compiler;
 using RoslynRules.Exceptions;
 using System;
@@ -339,12 +340,33 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="parameters">Parameter definitions used for compilation.</param>
         /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
-        public void Compile(RuleParameter[] parameters, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+        public void Compile(RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
             AotCompatibility.ThrowIfAot(nameof(Compile));
             foreach (var rule in _rules.Where(r => r.IsActive))
             {
-                rule.Compile(_compiler, parameters, additionalNamespaces, referenceProvider);
+                rule.Compile(_compiler, parameter, additionalNamespaces, referenceProvider);
+            }
+            _isCompiled = true;
+        }
+
+        /// <summary>
+        /// Binds pre-compiled delegates for every active rule from a build-time, source-generated
+        /// <see cref="ICompiledRuleProvider"/> instead of compiling via Roslyn. This is the
+        /// Native-AOT execution path and is safe to call when dynamic code generation is unavailable:
+        /// no reflection, no assembly loading. Call once before execution in place of
+        /// <see cref="Compile"/>.
+        /// </summary>
+        /// <param name="provider">Supplies compiled bindings keyed by rule id.</param>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="provider"/> is null.</exception>
+        public void BindCompiled(ICompiledRuleProvider provider)
+        {
+            if (provider is null)
+                throw new ArgumentNullException(nameof(provider));
+
+            foreach (var rule in _rules.Where(r => r.IsActive))
+            {
+                rule.BindCompiled(provider);
             }
             _isCompiled = true;
         }
@@ -401,7 +423,7 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="parameters">Runtime parameter values passed to each rule.</param>
         /// <returns>Enumerable of results, one per evaluated rule.</returns>
-        public IEnumerable<RuleResult> Execute(params RuleParameter[] parameters)
+        public IEnumerable<RuleResult> Execute(RuleParameter parameter)
         {
             if (!IsActive)
                 yield break;
@@ -411,7 +433,7 @@ namespace RoslynRules.Models
 
             foreach (var rule in orderedRules)
             {
-                yield return rule.ExecuteWithContext(context, parameters);
+                yield return rule.ExecuteWithContext(context, parameter);
             }
         }
 
@@ -424,7 +446,7 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="parameters">Runtime parameter values passed to each rule.</param>
         /// <returns>Array of results in rule order.</returns>
-        public RuleResult[] ExecuteParallel(params RuleParameter[] parameters)
+        public RuleResult[] ExecuteParallel(RuleParameter parameter)
         {
             if (!IsActive)
                 return Array.Empty<RuleResult>();
@@ -460,7 +482,7 @@ namespace RoslynRules.Models
                 var batchResults = new RuleResult[batch.Count];
                 System.Threading.Tasks.Parallel.For(0, batch.Count, i =>
                 {
-                    batchResults[i] = batch[i].ExecuteWithContext(context, parameters);
+                    batchResults[i] = batch[i].ExecuteWithContext(context, parameter);
                 });
 
                 for (int i = 0; i < batch.Count; i++)
@@ -490,7 +512,7 @@ namespace RoslynRules.Models
         /// <param name="cancellationToken">Token to cancel execution mid-stream.</param>
         /// <returns>Enumerable of async results, one per evaluated rule.</returns>
         public async IAsyncEnumerable<RuleResult> ExecuteAsync(
-            RuleParameter[] parameters,
+            RuleParameter parameter,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             if (!IsActive)
@@ -502,7 +524,7 @@ namespace RoslynRules.Models
             foreach (var rule in orderedRules)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return await rule.ExecuteWithContextAsync(context, parameters);
+                yield return await rule.ExecuteWithContextAsync(context, parameter);
             }
         }
 
@@ -518,7 +540,7 @@ namespace RoslynRules.Models
         /// <param name="cancellationToken">Token to cancel the parallel execution.</param>
         /// <returns>Array of results in rule order.</returns>
         public async Task<RuleResult[]> ExecuteParallelAsync(
-            RuleParameter[] parameters,
+            RuleParameter parameter,
             CancellationToken cancellationToken = default)
         {
             if (!IsActive)
@@ -551,7 +573,7 @@ namespace RoslynRules.Models
                 }
 
                 // Execute this batch in parallel
-                var tasks = batch.Select(rule => rule.ExecuteWithContextAsync(context, parameters)).ToArray();
+                var tasks = batch.Select(rule => rule.ExecuteWithContextAsync(context, parameter)).ToArray();
                 var results = await Task.WhenAll(tasks);
 
                 for (int i = 0; i < batch.Count; i++)
@@ -579,7 +601,7 @@ namespace RoslynRules.Models
         /// <param name="cancellationToken">Token to cancel the stream.</param>
         /// <returns>IAsyncEnumerable of result arrays, one chunk per yield.</returns>
         public async IAsyncEnumerable<RuleResult[]> ExecuteBufferedAsync(
-            RuleParameter[] parameters,
+            RuleParameter parameter,
             int bufferSize = 10,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
@@ -612,7 +634,7 @@ namespace RoslynRules.Models
                         $"Dependency resolution stalled at rule '{remaining[0].Description}' (Id: {remaining[0].Id}).");
                 }
 
-                var tasks = batch.Select(rule => rule.ExecuteWithContextAsync(context, parameters)).ToArray();
+                var tasks = batch.Select(rule => rule.ExecuteWithContextAsync(context, parameter)).ToArray();
                 var results = await Task.WhenAll(tasks);
 
                 foreach (var rule in batch)

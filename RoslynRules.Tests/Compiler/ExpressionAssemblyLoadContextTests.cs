@@ -31,7 +31,7 @@ namespace RoslynRules.Tests.Compiler
                     Expression = $"x > {i}", // unique expression each time
                     IsActive = true
                 };
-                rule.Compile(compiler, new[] { param });
+                rule.Compile(compiler, param);
             }
 
             // Assert: compile count should be 500 (all unique)
@@ -55,7 +55,7 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule.Compile(compiler, new[] { param });
+            rule.Compile(compiler, param);
 
             var contextNameBefore = compiler.CurrentContextName;
 
@@ -81,7 +81,7 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule1.Compile(compiler, new[] { param });
+            rule1.Compile(compiler, param);
             var countAfterFirst = compiler.CompileCount;
             countAfterFirst.Should().Be(1);
 
@@ -92,7 +92,7 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule2.Compile(compiler, new[] { param });
+            rule2.Compile(compiler, param);
             compiler.CompileCount.Should().Be(1, "same expression should be cached");
 
             // Act: unload and compile again
@@ -103,7 +103,7 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule3.Compile(compiler, new[] { param });
+            rule3.Compile(compiler, param);
 
             // Assert: after unload, compilation should happen again (cache was cleared)
             // Note: Unload() resets CompileCount to 0, so after recompile it should be 1
@@ -124,8 +124,8 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule1.Compile(compiler, new[] { param });
-            var result1 = rule1.Execute(new[] { new RuleParameter("x", typeof(int), 5) });
+            rule1.Compile(compiler, param);
+            var result1 = rule1.Execute(new RuleParameter("x", typeof(int), 5));
 
             compiler.Unload();
 
@@ -135,8 +135,8 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule2.Compile(compiler, new[] { param });
-            var result2 = rule2.Execute(new[] { new RuleParameter("x", typeof(int), 5) });
+            rule2.Compile(compiler, param);
+            var result2 = rule2.Execute(new RuleParameter("x", typeof(int), 5));
 
             // Assert: both should succeed
             result1.Success.Should().BeTrue();
@@ -160,7 +160,7 @@ namespace RoslynRules.Tests.Compiler
                     Expression = $"x > {i}",
                     IsActive = true
                 };
-                rule.Compile(compiler, new[] { param });
+                rule.Compile(compiler, param);
             }
 
             // Assert: context should have changed (recycled at least once)
@@ -181,7 +181,7 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            rule.Compile(compiler, new[] { param });
+            rule.Compile(compiler, param);
 
             // The ALC should be collectible
             // We verify by checking the context name exists and Unload doesn't throw
@@ -207,7 +207,7 @@ namespace RoslynRules.Tests.Compiler
                     Expression = $"x > {i}",
                     IsActive = true
                 };
-                rule.Compile(compiler, new[] { param });
+                rule.Compile(compiler, param);
             }
 
             // Assert: all compiled, count exact
@@ -225,8 +225,8 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 9999",
                 IsActive = true
             };
-            finalRule.Compile(compiler, new[] { param });
-            var result = finalRule.Execute(new[] { new RuleParameter("x", typeof(int), 10000) });
+            finalRule.Compile(compiler, param);
+            var result = finalRule.Execute(new RuleParameter("x", typeof(int), 10000));
             result.Success.Should().BeTrue();
         }
 
@@ -249,7 +249,7 @@ namespace RoslynRules.Tests.Compiler
                         Expression = $"x > {batch * 100 + i}",
                         IsActive = true
                     };
-                    rule.Compile(compiler, new[] { param });
+                    rule.Compile(compiler, param);
                 }
 
                 // Force unload and GC between batches
@@ -268,8 +268,8 @@ namespace RoslynRules.Tests.Compiler
                 Expression = "x > 0",
                 IsActive = true
             };
-            finalRule.Compile(compiler, new[] { param });
-            var result = finalRule.Execute(new[] { new RuleParameter("x", typeof(int), 1) });
+            finalRule.Compile(compiler, param);
+            var result = finalRule.Execute(new RuleParameter("x", typeof(int), 1));
             result.Success.Should().BeTrue();
         }
     }

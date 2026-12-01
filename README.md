@@ -30,8 +30,8 @@ var workflow = new Workflow
     }
 };
 
-// Compile with type-only parameters (no values needed at compile time)
-workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
+// Compile with a type-only parameter (no value needed at compile time)
+workflow.Compile(new RuleParameter("customer", typeof(Customer)));
 
 // Execute with real data
 var customer = new Customer { Age = 25 };
@@ -92,9 +92,9 @@ var workflow = new Workflow
 
 ```csharp
 // Compile parameter (type-only, no value needed for compilation).
-// The workflow owns its own compiler — pass parameters only, no compiler argument.
+// The workflow owns its own compiler — pass the single parameter only, no compiler argument.
 var compileParam = new RuleParameter("customer", typeof(Customer));
-workflow.Compile(new[] { compileParam });
+workflow.Compile(compileParam);
 
 // Execute with real data
 var adult = new Customer { Name = "Alice", Age = 25 };
@@ -125,9 +125,9 @@ using RoslynRules.Json;
 
 var workflow = JsonRuleLoader.LoadWorkflowFromFile("rules.json");
 
-// Compile before executing (Workflow.Compile takes parameters only)
+// Compile before executing (Workflow.Compile takes the single parameter only)
 var compileParam = new RuleParameter("customer", typeof(Customer));
-workflow.Compile(new[] { compileParam });
+workflow.Compile(compileParam);
 
 // Execute
 var customer = new Customer { Name = "Alice", Age = 25 };
@@ -135,12 +135,17 @@ var param = new RuleParameter("customer", typeof(Customer), customer);
 var results = workflow.Execute(param);
 ```
 
-## Multi-Parameter Rules
+## One Parameter per Rule
 
-Rules can accept multiple parameters directly — no wrapper struct needed. As always,
-wrap the rule in a workflow and let the workflow compile and execute it.
+A rule takes **exactly one** parameter. When a rule needs several values, wrap them
+in a small struct or class and pass one `RuleParameter` of that type; the expression
+then references the wrapper's members. As always, wrap the rule in a workflow and let
+the workflow compile and execute it.
 
 ```csharp
+// Wrap the multiple inputs in a single type
+public record Order(decimal Price, int Quantity);
+
 var workflow = new Workflow
 {
     Rules =
@@ -148,50 +153,42 @@ var workflow = new Workflow
         new Rule
         {
             Description = "Price check",
-            Expression = "price > 0 && quantity > 0",
+            Expression = "order.Price > 0 && order.Quantity > 0",
             IsActive = true
         }
     }
 };
 
-var compileParams = new[]
-{
-    new RuleParameter("price", typeof(decimal)),
-    new RuleParameter("quantity", typeof(int))
-};
+// One parameter: the Order wrapper
+workflow.Compile(new RuleParameter("order", typeof(Order)));
 
-workflow.Compile(compileParams);
-
-var results = workflow.Execute(new[]
-{
-    new RuleParameter("price", typeof(decimal), 9.99m),
-    new RuleParameter("quantity", typeof(int), 5)
-});
+var results = workflow.Execute(
+    new RuleParameter("order", typeof(Order), new Order(9.99m, 5)));
 ```
 
-## AOT Compatibility
+## Native AOT
 
-RoslynRules supports AOT deployment through a two-stage pattern:
-
-| Stage | Environment | Action |
-|-------|-------------|--------|
-| 1. Compile | JIT (.NET 8+) | Build and compile rules using `Workflow.Compile()` or `CompiledWorkflow.Compile()` |
-| 2. Snapshot | JIT | Save compiled state via `SnapshotManager` |
-| 3. Deploy | AOT | Load snapshots without compilation — execution only |
-
-JIT-only APIs throw `AotCompatibilityException` when called in AOT/trimming mode:
+`Compile(...)` uses Roslyn, which isn't available under Native AOT. For AOT deployments, add the
+opt-in **`RoslynRules.SourceGenerator`** package, declare your rules so the generator can see them at
+build time, and call `BindCompiled(...)` instead of `Compile(...)`:
 
 ```csharp
-// This throws in AOT — compile in JIT instead
-try {
-    workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
-}
-catch (AotCompatibilityException ex) {
-    // Message: "'Workflow.Compile' is not available in AOT/trimming mode..."
-}
+// Build time: the generator reads this and emits a typed, reflection-free provider.
+[assembly: RoslynRules.Generated.CompiledRule(
+    "7b2e4c10-0000-0000-0000-000000000001", "c", typeof(Customer), "c.Age >= 18")]
+
+// Run time (AOT-safe): bind the generated delegates — no Roslyn, no reflection.
+var workflow = new Workflow { Rules = { new Rule(ruleId) { Expression = "c.Age >= 18" } } };
+workflow.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());
+var result = workflow.Execute(new RuleParameter("c", typeof(Customer), customer)).First();
 ```
 
-Use `RoslynRules.AotCompatibility.IsAot` to detect AOT at runtime.
+Rules can be declared via assembly attributes, a `[RoslynRulesClass]` partial class, or JSON
+`AdditionalFiles`. JIT-only APIs (`Compile`, `CompiledWorkflow.Compile`, `SnapshotManager.*Compile*`,
+the instance `Rule.ValidateSemantics`) throw `AotCompatibilityException` under AOT; use `BindCompiled`
+instead. `RoslynRules.AotCompatibility.IsAot` detects AOT at runtime.
+
+See the [Native AOT guide](docs/aot.md) for all three front-ends and publishing instructions.
 
 ## What makes it different
 

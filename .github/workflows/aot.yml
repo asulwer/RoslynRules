@@ -9,11 +9,15 @@ on:
     paths:
       - 'RoslynRules/**'
       - 'RoslynRules.Tests/**'
+      - 'RoslynRules.SourceGenerator/**'
+      - 'RoslynRules.Aot.Sample/**'
   pull_request:
     branches: [master, main]
     paths:
       - 'RoslynRules/**'
       - 'RoslynRules.Tests/**'
+      - 'RoslynRules.SourceGenerator/**'
+      - 'RoslynRules.Aot.Sample/**'
 
 jobs:
   aot-test:
@@ -56,3 +60,18 @@ jobs:
         continue-on-error: true
         # Publishing a test project with AOT may have additional warnings.
         # The real validation is: does it compile without RoslynRules errors?
+
+      - name: Install Native AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish and run the Native AOT sample (end-to-end gate)
+        # Publishes the BindCompiled-only sample with Native AOT (source generator supplies the
+        # rule delegates — no runtime Roslyn) and runs the resulting native executable. The sample
+        # returns a non-zero exit code if the rules do not evaluate as expected, so this step fails
+        # the build if the AOT path regresses.
+        run: |
+          dotnet publish RoslynRules.Aot.Sample/RoslynRules.Aot.Sample.csproj \
+            --configuration Release \
+            --runtime linux-x64 \
+            --output ./aot-sample
+          ./aot-sample/RoslynRules.Aot.Sample

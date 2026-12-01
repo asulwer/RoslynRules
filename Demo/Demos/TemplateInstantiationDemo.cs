@@ -18,7 +18,7 @@ public static class TemplateInstantiationDemo
         var values = new Dictionary<string, object> { ["minAge"] = 21 };
         var compileParam = new RuleParameter("customer", typeof(Customer));
         var param = new RuleParameter("customer", typeof(Customer), DemoRunner.Customers.First(c => c.Age >= 21));
-        var rule = template.Instantiate(values, DemoRunner.Compiler, new[] { param }, new[] { "Demo.Models" }, DemoRunner.ReferenceProvider);
+        var rule = template.Instantiate(values, DemoRunner.Compiler, param, new[] { "Demo.Models" }, DemoRunner.ReferenceProvider);
         var result = rule.Execute(param);
         DemoRunner.PrintResult(result, "Template: age >= 21");
 

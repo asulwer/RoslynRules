@@ -30,21 +30,22 @@ var batch = new RuleBatch()
     .AddRules(GetRulesFromDatabase());
 ```
 
-### `Compile(RuleParameter[], string[]?)`
+### `Compile(RuleParameter, string[]?, AssemblyReferenceProvider?)`
 
-Single compile pass for all rules.
+Single compile pass for all rules, from one parameter.
 
 ```csharp
-var compileParams = new[] { new RuleParameter("customer", typeof(Customer)) };
-batch.Compile(compileParams);
+var compileParam = new RuleParameter("customer", typeof(Customer));
+batch.Compile(compileParam);
 ```
 
-### `Evaluate(RuleParameter[])` / `EvaluateParallel(RuleParameter[])`
+### `Evaluate(RuleParameter)` / `EvaluateParallel(RuleParameter)`
 
-Evaluates all rules.
+Evaluates all rules. Async variants `EvaluateAsync(RuleParameter)` and
+`EvaluateParallelAsync(RuleParameter)` take the same single parameter.
 
 ```csharp
-var results = batch.EvaluateParallel(parameters);
+var results = batch.EvaluateParallel(parameter);
 foreach (var result in results)
 {
     Console.WriteLine($"{result.RuleDescription}: {(result.Success ? "PASS" : "FAIL")}");

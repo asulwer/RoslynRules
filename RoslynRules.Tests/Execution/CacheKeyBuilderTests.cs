@@ -16,8 +16,8 @@ namespace RoslynRules.Tests.Execution
         public void Build_SameValueTypeParameters_SameKey()
         {
             var ruleId = Guid.NewGuid();
-            var params1 = new[] { new RuleParameter("age", typeof(int), 30) };
-            var params2 = new[] { new RuleParameter("age", typeof(int), 30) };
+            var params1 = new RuleParameter("age", typeof(int), 30);
+            var params2 = new RuleParameter("age", typeof(int), 30);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -29,8 +29,8 @@ namespace RoslynRules.Tests.Execution
         public void Build_DifferentValueTypeParameters_DifferentKey()
         {
             var ruleId = Guid.NewGuid();
-            var params1 = new[] { new RuleParameter("age", typeof(int), 30) };
-            var params2 = new[] { new RuleParameter("age", typeof(int), 25) };
+            var params1 = new RuleParameter("age", typeof(int), 30);
+            var params2 = new RuleParameter("age", typeof(int), 25);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -42,8 +42,8 @@ namespace RoslynRules.Tests.Execution
         public void Build_SameStringParameters_SameKey()
         {
             var ruleId = Guid.NewGuid();
-            var params1 = new[] { new RuleParameter("name", typeof(string), "Alice") };
-            var params2 = new[] { new RuleParameter("name", typeof(string), "Alice") };
+            var params1 = new RuleParameter("name", typeof(string), "Alice");
+            var params2 = new RuleParameter("name", typeof(string), "Alice");
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -55,8 +55,8 @@ namespace RoslynRules.Tests.Execution
         public void Build_DifferentStringParameters_DifferentKey()
         {
             var ruleId = Guid.NewGuid();
-            var params1 = new[] { new RuleParameter("name", typeof(string), "Alice") };
-            var params2 = new[] { new RuleParameter("name", typeof(string), "Bob") };
+            var params1 = new RuleParameter("name", typeof(string), "Alice");
+            var params2 = new RuleParameter("name", typeof(string), "Bob");
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -71,8 +71,8 @@ namespace RoslynRules.Tests.Execution
             var list1 = new List<string> { "A", "B" };
             var list2 = new List<string> { "A", "B" };
 
-            var params1 = new[] { new RuleParameter("items", typeof(List<string>), list1) };
-            var params2 = new[] { new RuleParameter("items", typeof(List<string>), list2) };
+            var params1 = new RuleParameter("items", typeof(List<string>), list1);
+            var params2 = new RuleParameter("items", typeof(List<string>), list2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -87,8 +87,8 @@ namespace RoslynRules.Tests.Execution
             var list1 = new List<string> { "A", "B" };
             var list2 = new List<string> { "C", "D" };
 
-            var params1 = new[] { new RuleParameter("items", typeof(List<string>), list1) };
-            var params2 = new[] { new RuleParameter("items", typeof(List<string>), list2) };
+            var params1 = new RuleParameter("items", typeof(List<string>), list1);
+            var params2 = new RuleParameter("items", typeof(List<string>), list2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -103,8 +103,8 @@ namespace RoslynRules.Tests.Execution
             var obj1 = new MutableCustomer { Name = "Alice", Age = 30 };
             var obj2 = new MutableCustomer { Name = "Alice", Age = 30 };
 
-            var params1 = new[] { new RuleParameter("customer", typeof(MutableCustomer), obj1) };
-            var params2 = new[] { new RuleParameter("customer", typeof(MutableCustomer), obj2) };
+            var params1 = new RuleParameter("customer", typeof(MutableCustomer), obj1);
+            var params2 = new RuleParameter("customer", typeof(MutableCustomer), obj2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -120,8 +120,8 @@ namespace RoslynRules.Tests.Execution
             var obj1 = new MutableCustomer { Name = "Alice", Age = 30 };
             var obj2 = new MutableCustomer { Name = "Alice", Age = 31 };
 
-            var params1 = new[] { new RuleParameter("customer", typeof(MutableCustomer), obj1) };
-            var params2 = new[] { new RuleParameter("customer", typeof(MutableCustomer), obj2) };
+            var params1 = new RuleParameter("customer", typeof(MutableCustomer), obj1);
+            var params2 = new RuleParameter("customer", typeof(MutableCustomer), obj2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -135,14 +135,14 @@ namespace RoslynRules.Tests.Execution
             var ruleId = Guid.NewGuid();
             var obj = new MutableCustomer { Name = "Alice", Age = 30 };
 
-            var params1 = new[] { new RuleParameter("customer", typeof(MutableCustomer), obj) };
+            var params1 = new RuleParameter("customer", typeof(MutableCustomer), obj);
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
 
             // Mutate the object in place.
             obj.Name = "Bob";
             obj.Age = 40;
 
-            var params2 = new[] { new RuleParameter("customer", typeof(MutableCustomer), obj) };
+            var params2 = new RuleParameter("customer", typeof(MutableCustomer), obj);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
 
             // Value-based hashing: mutating the object changes the key, preventing stale cache hits.
@@ -155,13 +155,13 @@ namespace RoslynRules.Tests.Execution
             var ruleId = Guid.NewGuid();
             var list = new List<string> { "A", "B" };
 
-            var params1 = new[] { new RuleParameter("items", typeof(List<string>), list) };
+            var params1 = new RuleParameter("items", typeof(List<string>), list);
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
 
             // Mutate the collection
             list.Add("C");
 
-            var params2 = new[] { new RuleParameter("items", typeof(List<string>), list) };
+            var params2 = new RuleParameter("items", typeof(List<string>), list);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
 
             // Structural hashing: mutated collection should have different key
@@ -183,8 +183,8 @@ namespace RoslynRules.Tests.Execution
                 new List<int> { 3, 4 }
             };
 
-            var params1 = new[] { new RuleParameter("matrix", typeof(List<List<int>>), nested1) };
-            var params2 = new[] { new RuleParameter("matrix", typeof(List<List<int>>), nested2) };
+            var params1 = new RuleParameter("matrix", typeof(List<List<int>>), nested1);
+            var params2 = new RuleParameter("matrix", typeof(List<List<int>>), nested2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -203,7 +203,7 @@ namespace RoslynRules.Tests.Execution
                 deep = new List<object> { deep };
             }
 
-            var parameters = new[] { new RuleParameter("deep", typeof(object), deep) };
+            var parameters = new RuleParameter("deep", typeof(object), deep);
 
             // Should not throw — max depth marker should be used
             var key = CacheKeyBuilder.Build(ruleId, parameters);
@@ -215,7 +215,7 @@ namespace RoslynRules.Tests.Execution
         {
             var ruleId1 = Guid.NewGuid();
             var ruleId2 = Guid.NewGuid();
-            var parameters = new[] { new RuleParameter("age", typeof(int), 30) };
+            var parameters = new RuleParameter("age", typeof(int), 30);
 
             var key1 = CacheKeyBuilder.Build(ruleId1, parameters);
             var key2 = CacheKeyBuilder.Build(ruleId2, parameters);
@@ -227,8 +227,8 @@ namespace RoslynRules.Tests.Execution
         public void Build_NullValue_SameKey()
         {
             var ruleId = Guid.NewGuid();
-            var params1 = new[] { new RuleParameter("name", typeof(string), null) };
-            var params2 = new[] { new RuleParameter("name", typeof(string), null) };
+            var params1 = new RuleParameter("name", typeof(string), null);
+            var params2 = new RuleParameter("name", typeof(string), null);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -243,8 +243,8 @@ namespace RoslynRules.Tests.Execution
             var arr1 = new[] { 1, 2, 3 };
             var arr2 = new[] { 1, 2, 3 };
 
-            var params1 = new[] { new RuleParameter("data", typeof(int[]), arr1) };
-            var params2 = new[] { new RuleParameter("data", typeof(int[]), arr2) };
+            var params1 = new RuleParameter("data", typeof(int[]), arr1);
+            var params2 = new RuleParameter("data", typeof(int[]), arr2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);
@@ -259,8 +259,8 @@ namespace RoslynRules.Tests.Execution
             var arr1 = new[] { 1, 2, 3 };
             var arr2 = new[] { 1, 2, 4 };
 
-            var params1 = new[] { new RuleParameter("data", typeof(int[]), arr1) };
-            var params2 = new[] { new RuleParameter("data", typeof(int[]), arr2) };
+            var params1 = new RuleParameter("data", typeof(int[]), arr1);
+            var params2 = new RuleParameter("data", typeof(int[]), arr2);
 
             var key1 = CacheKeyBuilder.Build(ruleId, params1);
             var key2 = CacheKeyBuilder.Build(ruleId, params2);

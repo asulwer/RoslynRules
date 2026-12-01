@@ -31,11 +31,11 @@ public static class SnapshotManager
     /// </summary>
     public static WorkflowSnapshot CompileAndSnapshot(
         Models.Workflow workflow,
-        Models.RuleParameter[] parameters,
+        Models.RuleParameter parameter,
         string[]? additionalNamespaces = null,
         Compiler.AssemblyReferenceProvider? referenceProvider = null)
     {
-        var compiled = CompiledWorkflow.Compile(workflow, parameters, additionalNamespaces, referenceProvider);
+        var compiled = CompiledWorkflow.Compile(workflow, parameter, additionalNamespaces, referenceProvider);
         return CreateSnapshot(compiled);
     }
 
@@ -88,11 +88,11 @@ public static class SnapshotManager
     /// </summary>
     public static CompiledWorkflow RestoreAndCompile(
         WorkflowSnapshot snapshot,
-        Models.RuleParameter[] parameters,
+        Models.RuleParameter parameter,
         string[]? additionalNamespaces = null,
         Compiler.AssemblyReferenceProvider? referenceProvider = null)
     {
         var workflow = snapshot.ToWorkflow();
-        return CompiledWorkflow.Compile(workflow, parameters, additionalNamespaces, referenceProvider);
+        return CompiledWorkflow.Compile(workflow, parameter, additionalNamespaces, referenceProvider);
     }
 }

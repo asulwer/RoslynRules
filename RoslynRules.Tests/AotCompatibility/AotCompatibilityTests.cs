@@ -271,7 +271,7 @@ namespace RoslynRules.Tests.AotCompatibility
                 }
             };
 
-            var act = () => workflow.Compile(new[] { new RuleParameter("x", typeof(int)) });
+            var act = () => workflow.Compile(new RuleParameter("x", typeof(int)));
             act.Should().NotThrow();
         }
 
@@ -286,7 +286,7 @@ namespace RoslynRules.Tests.AotCompatibility
                 }
             };
 
-            var act = () => CompiledWorkflow.Compile(workflow, new[] { new RuleParameter("x", typeof(int)) });
+            var act = () => CompiledWorkflow.Compile(workflow, new RuleParameter("x", typeof(int)));
             act.Should().NotThrow();
         }
 

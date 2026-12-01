@@ -304,9 +304,9 @@ namespace RoslynRules.Tests.Extensions
 
             var loaded = _db.Workflows.Find(workflow.Id);
             var domain = loaded!.ToDomainModel();
-            domain.Compile(new[] { new RuleParameter("x", typeof(int)) });
+            domain.Compile(new RuleParameter("x", typeof(int)));
 
-            var results = domain.Execute(new[] { new RuleParameter("x", typeof(int), 5) }).ToArray();
+            var results = domain.Execute(new RuleParameter("x", typeof(int), 5)).ToArray();
 
             results.Should().HaveCount(1);
             results[0].Success.Should().BeTrue();

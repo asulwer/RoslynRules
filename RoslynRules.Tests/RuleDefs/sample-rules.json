@@ -1,0 +1,6 @@
+{
+  "parameter": { "name": "u", "type": "RoslynRules.Tests.Aot.UserInput" },
+  "rules": [
+    { "id": "33333333-3333-3333-3333-333333333333", "expression": "u.Score > 70" }
+  ]
+}

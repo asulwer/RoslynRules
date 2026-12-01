@@ -108,13 +108,13 @@ namespace RoslynRules.Batch
         /// Compiles all rules in the batch using a shared ExpressionCompiler.
         /// Single compile pass for all rules.
         /// </summary>
-        public void Compile(RuleParameter[] parameters, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+        public void Compile(RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
             Validate();
 
             foreach (var rule in _rules.Where(r => r.IsActive))
             {
-                rule.Compile(_compiler, parameters, additionalNamespaces, referenceProvider);
+                rule.Compile(_compiler, parameter, additionalNamespaces, referenceProvider);
             }
 
             _isCompiled = true;
@@ -123,20 +123,20 @@ namespace RoslynRules.Batch
         /// <summary>
         /// Evaluates all active rules sequentially.
         /// </summary>
-        public IEnumerable<RuleResult> Evaluate(params RuleParameter[] parameters)
+        public IEnumerable<RuleResult> Evaluate(RuleParameter parameter)
         {
             EnsureCompiled();
 
             foreach (var rule in _rules.Where(r => r.IsActive).OrderByDescending(r => r.Priority))
             {
-                yield return rule.Execute(parameters);
+                yield return rule.Execute(parameter);
             }
         }
 
         /// <summary>
         /// Evaluates all active rules in parallel.
         /// </summary>
-        public RuleResult[] EvaluateParallel(params RuleParameter[] parameters)
+        public RuleResult[] EvaluateParallel(RuleParameter parameter)
         {
             EnsureCompiled();
 
@@ -145,7 +145,7 @@ namespace RoslynRules.Batch
 
             System.Threading.Tasks.Parallel.For(0, activeRules.Length, i =>
             {
-                results[i] = activeRules[i].Execute(parameters);
+                results[i] = activeRules[i].Execute(parameter);
             });
 
             return results;
@@ -158,7 +158,7 @@ namespace RoslynRules.Batch
         /// <param name="parameters">Runtime parameter values.</param>
         /// <param name="cancellationToken">Token to cancel the stream.</param>
         public async IAsyncEnumerable<RuleResult> EvaluateAsync(
-            RuleParameter[] parameters,
+            RuleParameter parameter,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             EnsureCompiled();
@@ -166,7 +166,7 @@ namespace RoslynRules.Batch
             foreach (var rule in _rules.Where(r => r.IsActive).OrderByDescending(r => r.Priority))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return await rule.ExecuteAsync(parameters);
+                yield return await rule.ExecuteAsync(parameter);
             }
         }
 
@@ -176,13 +176,13 @@ namespace RoslynRules.Batch
         /// <param name="parameters">Runtime parameter values.</param>
         /// <param name="cancellationToken">Token to cancel the parallel execution.</param>
         public async Task<RuleResult[]> EvaluateParallelAsync(
-            RuleParameter[] parameters,
+            RuleParameter parameter,
             CancellationToken cancellationToken = default)
         {
             EnsureCompiled();
 
             var activeRules = _rules.Where(r => r.IsActive).OrderByDescending(r => r.Priority).ToArray();
-            var tasks = activeRules.Select(rule => rule.ExecuteAsync(parameters)).ToArray();
+            var tasks = activeRules.Select(rule => rule.ExecuteAsync(parameter)).ToArray();
 
             if (cancellationToken == default || !cancellationToken.CanBeCanceled)
                 return await Task.WhenAll(tasks);
@@ -208,21 +208,21 @@ namespace RoslynRules.Batch
         /// <summary>
         /// Alias for <see cref="Evaluate"/>. Implements <see cref="IRuleEngine"/>.
         /// </summary>
-        IEnumerable<RuleResult> IRuleEngine.Execute(params RuleParameter[] parameters) => Evaluate(parameters);
+        IEnumerable<RuleResult> IRuleEngine.Execute(RuleParameter parameter) => Evaluate(parameter);
 
         /// <summary>
         /// Alias for <see cref="EvaluateAsync"/>. Implements <see cref="IRuleEngine"/>.
         /// </summary>
-        IAsyncEnumerable<RuleResult> IRuleEngine.ExecuteAsync(RuleParameter[] parameters, CancellationToken cancellationToken) => EvaluateAsync(parameters, cancellationToken);
+        IAsyncEnumerable<RuleResult> IRuleEngine.ExecuteAsync(RuleParameter parameter, CancellationToken cancellationToken) => EvaluateAsync(parameter, cancellationToken);
 
         /// <summary>
         /// Alias for <see cref="EvaluateParallel"/>. Implements <see cref="IRuleEngine"/>.
         /// </summary>
-        RuleResult[] IRuleEngine.ExecuteParallel(params RuleParameter[] parameters) => EvaluateParallel(parameters);
+        RuleResult[] IRuleEngine.ExecuteParallel(RuleParameter parameter) => EvaluateParallel(parameter);
 
         /// <summary>
         /// Alias for <see cref="EvaluateParallelAsync"/>. Implements <see cref="IRuleEngine"/>.
         /// </summary>
-        Task<RuleResult[]> IRuleEngine.ExecuteParallelAsync(RuleParameter[] parameters, CancellationToken cancellationToken) => EvaluateParallelAsync(parameters, cancellationToken);
+        Task<RuleResult[]> IRuleEngine.ExecuteParallelAsync(RuleParameter parameter, CancellationToken cancellationToken) => EvaluateParallelAsync(parameter, cancellationToken);
     }
 }

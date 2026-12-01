@@ -14,7 +14,7 @@ public static class AsyncExpressionsDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First();
         var param = new RuleParameter("customer", typeof(Customer), customer);

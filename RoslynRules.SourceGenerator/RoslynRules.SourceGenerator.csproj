@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <!-- This project is a Roslyn source generator / analyzer. -->
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- The generator ships as an analyzer, not as a referenceable library. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- RS2008: analyzer release tracking (Shipped/Unshipped .md files) — unnecessary for this project. -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+
+    <!-- NuGet Package Metadata -->
+    <PackageId>RoslynRules.SourceGenerator</PackageId>
+    <Authors>Aaron Sulwer</Authors>
+    <Description>Build-time source generator for RoslynRules. Emits pre-compiled rule delegates (ICompiledRuleProvider) from assembly attributes, a partial rules class, or JSON definition files, so rules execute under Native AOT with no runtime Roslyn compilation.</Description>
+    <PackageTags>roslynrules;rules;source-generator;aot;trimming;native-aot;analyzer</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/asulwer/RoslynRules</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/asulwer/RoslynRules</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <DevelopmentDependency>true</DevelopmentDependency>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <VersionPrefix>1.0</VersionPrefix>
+    <BuildDate>$([System.DateTime]::Now.ToString('yyMMdd'))</BuildDate>
+    <BuildTime>$([System.DateTime]::Now.ToString('HHmm'))</BuildTime>
+    <Version>$(VersionPrefix).$(BuildDate).$(BuildTime)</Version>
+    <PackageVersion>$(VersionPrefix).$(BuildDate).$(BuildTime)</PackageVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <!-- Pack the generator assembly into the analyzer path so consumers run it at build time. -->
+    <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+</Project>

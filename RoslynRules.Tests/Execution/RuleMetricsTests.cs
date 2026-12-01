@@ -36,7 +36,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             rule.Execute(parameters);
@@ -54,7 +54,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), -1) };
+            var parameters = new RuleParameter("x", typeof(int), -1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             rule.Execute(parameters);
@@ -72,7 +72,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             rule.Execute(parameters); // success
@@ -91,8 +91,8 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var goodParams = new[] { new RuleParameter("x", typeof(int), 1) };
-            var badParams = new[] { new RuleParameter("x", typeof(int), -1) };
+            var goodParams = new RuleParameter("x", typeof(int), 1);
+            var badParams = new RuleParameter("x", typeof(int), -1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), goodParams);
 
             rule.Execute(goodParams); // success
@@ -112,7 +112,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             var before = DateTime.UtcNow.AddSeconds(-1);
@@ -132,7 +132,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             rule.Execute(parameters);
@@ -148,7 +148,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             rule.Execute(parameters);
@@ -167,7 +167,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             await rule.ExecuteAsync(parameters);
@@ -183,7 +183,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), -1) };
+            var parameters = new RuleParameter("x", typeof(int), -1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             await rule.ExecuteAsync(parameters);
@@ -199,7 +199,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "x > 0",
                 IsActive = true
             };
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             Parallel.For(0, 100, _ => rule.Execute(parameters));

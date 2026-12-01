@@ -8,14 +8,11 @@ namespace RoslynRules.Tests.Integration
 {
     public class RuleTestingFrameworkTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
 
         public RuleTestingFrameworkTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
         }
 
         // ==================== RuleResultAssertions ====================

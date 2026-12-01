@@ -82,28 +82,29 @@ if (errors.Any())
 }
 ```
 
-### `Compile(ExpressionCompiler, RuleParameter[], string[]?)`
+### `Compile(ExpressionCompiler, RuleParameter, string[]?, AssemblyReferenceProvider?)`
 
-Compiles `Expression` and `Action` into typed delegates. **Locks all properties** after compilation.
+Compiles `Expression` and `Action` into typed delegates from a single parameter.
+**Locks all properties** after compilation.
 
 ```csharp
 var compiler = new ExpressionCompiler();
 // Compile: type only, value can be null/default
-var compileParams = new[] { new RuleParameter("c", typeof(Customer)) };
-rule.Compile(compiler, compileParams);
+var compileParam = new RuleParameter("c", typeof(Customer));
+rule.Compile(compiler, compileParam);
 
 // After compile — immutable:
 rule.Description = "New name"; // ❌ RuleCompilationException
 ```
 
-### `Execute(params RuleParameter[])`
+### `Execute(RuleParameter)`
 
 Synchronous execution. Bottom-up order: children → Expression → Action.
 
 Validates that execution-time parameters match the compile-time schema established during `Compile()`. Throws `RuleValidationException` on name or type mismatch.
 
 ```csharp
-var result = rule.Execute(parameters);
+var result = rule.Execute(parameter);
 // result.Success = true if all children pass AND Expression passes
 ```
 
@@ -113,35 +114,35 @@ var result = rule.Execute(parameters);
 
 ```csharp
 // Compile with "customer" as Customer
-rule.Compile(compiler, new[] { new RuleParameter("customer", typeof(Customer)) });
+rule.Compile(compiler, new RuleParameter("customer", typeof(Customer)));
 
 // Execute with matching name and type — succeeds
-rule.Execute(new[] { new RuleParameter("customer", typeof(Customer), alice) });
+rule.Execute(new RuleParameter("customer", typeof(Customer), alice));
 
 // Execute with wrong name — throws RuleValidationException
-rule.Execute(new[] { new RuleParameter("cust", typeof(Customer), alice) });
+rule.Execute(new RuleParameter("cust", typeof(Customer), alice));
 
 // Execute with incompatible type — throws RuleValidationException
-rule.Execute(new[] { new RuleParameter("customer", typeof(Order), order) });
+rule.Execute(new RuleParameter("customer", typeof(Order), order));
 ```
 
-### `ExecuteAsync(params RuleParameter[])`
+### `ExecuteAsync(RuleParameter)`
 
 Asynchronous execution for rules containing `await`.
 
 Same parameter validation as `Execute` — throws `RuleValidationException` on name or type mismatch.
 
 ```csharp
-var result = await rule.ExecuteAsync(parameters);
+var result = await rule.ExecuteAsync(parameter);
 ```
 
-### `ExecuteWithContext(RuleContext?, params RuleParameter[])`
+### `ExecuteWithContext(RuleContext?, RuleParameter)`
 
 Executes with access to dependency results via `RuleContext`.
 
 ```csharp
 var context = new RuleContext();
-var result = rule.ExecuteWithContext(context, parameters);
+var result = rule.ExecuteWithContext(context, parameter);
 // context now contains this rule's result for dependents
 ```
 
@@ -153,12 +154,12 @@ Removes all cached results, forcing the next evaluation to re-execute. Thread-sa
 rule.ClearCache();  // Force next Execute/ExecuteAsync to re-run
 ```
 
-### `ValidateSemantics(ExpressionCompiler, RuleParameter[], string[]?)`
+### `ValidateSemantics(ExpressionCompiler, RuleParameter, string[]?)`
 
 Performs **semantic validation** by attempting a dry-run compilation. Catches errors that syntax-only validation misses: undefined variables, missing types, incorrect method signatures.
 
 ```csharp
-rule.ValidateSemantics(compiler, parameters);
+rule.ValidateSemantics(compiler, parameter);
 ```
 
 ---

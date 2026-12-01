@@ -41,7 +41,7 @@ Deserializes from JSON string.
 ```csharp
 var workflow = JsonRuleLoader.DeserializeWorkflow(json);
 workflow.Validate();
-workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
+workflow.Compile(new RuleParameter("customer", typeof(Customer)));
 ```
 
 ### `LoadWorkflowFromFile(string)` / `LoadRuleFromFile(string)`

@@ -36,8 +36,8 @@ var entity = await db.Workflows.FirstAsync();
 var workflow = entity.ToDomainModel();
 
 // Compile and execute as usual
-workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
-var results = workflow.Execute(new[] { new RuleParameter("customer", typeof(Customer), customer) });
+workflow.Compile(new RuleParameter("customer", typeof(Customer)));
+var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), customer));
 ```
 
 ## Entity Mapping

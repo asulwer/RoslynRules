@@ -14,7 +14,7 @@ public static class CustomTypesDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var bigSpender = DemoRunner.Customers.First(c => c.Orders.Any(o => o.Total > 200));
         var param = new RuleParameter("customer", typeof(Customer), bigSpender);

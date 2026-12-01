@@ -38,8 +38,8 @@ File.WriteAllText("rules.xml", xml);
 
 ```csharp
 var workflow = XmlRuleLoader.DeserializeWorkflow(xml);
-workflow.Compile(new[] { new RuleParameter("customer", typeof(Customer)) });
-var results = workflow.Execute(new[] { new RuleParameter("customer", typeof(Customer), customer) });
+workflow.Compile(new RuleParameter("customer", typeof(Customer)));
+var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), customer));
 ```
 
 #### File Helpers

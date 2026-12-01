@@ -18,10 +18,7 @@ namespace RoslynRules.Benchmarks
     public static class MemoryPressureBenchmark
     {
         private static readonly ExpressionCompiler _compiler = new();
-        private static readonly RuleParameter[] _parameters = new[]
-        {
-            new RuleParameter("x", typeof(int), 42)
-        };
+        private static readonly RuleParameter _parameters = new RuleParameter("x", typeof(int), 42);
 
         public static void Run()
         {

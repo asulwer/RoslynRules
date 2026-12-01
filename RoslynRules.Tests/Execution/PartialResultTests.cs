@@ -10,7 +10,7 @@ namespace RoslynRules.Tests.Execution
     /// </summary>
     public class PartialResultTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _namespaces;
 
         private readonly ExpressionCompiler _compiler;
@@ -18,10 +18,7 @@ namespace RoslynRules.Tests.Execution
         public PartialResultTests()
         {
             _compiler = TestCompiler.Instance;
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             _namespaces = new[] { "RoslynRules.Tests" };
         }
 

@@ -270,7 +270,7 @@ public class SnapshotTests
 
         // Compile with no parameters (expression is just "true")
         var param = new RuleParameter("x", typeof(int), 1);
-        var compiled = CompiledWorkflow.Compile(workflow, new[] { param });
+        var compiled = CompiledWorkflow.Compile(workflow, param);
         var snapshot = SnapshotManager.CreateSnapshot(compiled);
 
         snapshot.Description.Should().Be("Snapshot Manager Test");
@@ -667,7 +667,7 @@ public class SnapshotTests
         };
 
         var param = new RuleParameter("x", typeof(int), 1);
-        var compiled = CompiledWorkflow.Compile(workflow, new[] { param });
+        var compiled = CompiledWorkflow.Compile(workflow, param);
 
         // Step 2: Create snapshot (JIT - uses reflection)
         var snapshot = compiled.ToSnapshot();

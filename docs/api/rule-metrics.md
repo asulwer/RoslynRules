@@ -34,7 +34,7 @@ var rule = new Rule
     IsActive = true
 };
 
-var parameters = new[] { new RuleParameter("customer", typeof(Customer), customer) };
+var parameters = new RuleParameter("customer", typeof(Customer), customer);
 var workflow = new Workflow { Rules = { rule } };
 workflow.Compile(parameters);
 
@@ -68,7 +68,7 @@ A "failure" is either:
 
 ```csharp
 var badRule = new Rule { Expression = "x > 0" };
-var parameters = new[] { new RuleParameter("x", typeof(int), -1) };
+var parameters = new RuleParameter("x", typeof(int), -1);
 var workflow = new Workflow { Rules = { badRule } };
 workflow.Compile(parameters);
 

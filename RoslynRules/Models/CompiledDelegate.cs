@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace RoslynRules.Models
@@ -139,63 +138,39 @@ namespace RoslynRules.Models
     }
 
     /// <summary>
-    /// Multi-parameter compiled delegate that uses DynamicInvoke with an object array.
-    /// Slightly slower than the typed single-parameter wrappers, but supports any number of parameters.
+    /// AOT-safe compiled delegate backed by a pre-built invoker function. The invoker receives the
+    /// execution engine's parameter value (a rule takes exactly one parameter) and returns the
+    /// result. Unlike <see cref="CompiledFunc{TParam,TReturn}"/>, both construction and invocation
+    /// require no reflection, so this is safe under Native AOT. The RoslynRules source generator
+    /// emits the invoker with an explicit cast.
     /// </summary>
-    internal sealed class CompiledMultiParamDelegate : CompiledDelegate
+    internal sealed class CompiledInvoker : CompiledDelegate
     {
-        private readonly Delegate _delegate;
+        private readonly Func<object?, object?> _invoker;
 
-        public CompiledMultiParamDelegate(Delegate del) => _delegate = del;
+        public CompiledInvoker(Func<object?, object?> invoker)
+            => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
-        public override object? Invoke(object? parameter)
-        {
-            // For multi-parameter delegates, parameter is expected to be a RuleParameter[]
-            if (parameter is RuleParameter[] paramArray)
-            {
-                var args = paramArray.Select(p => p.Value).ToArray();
-                return _delegate.DynamicInvoke(args);
-            }
-            
-            // Single parameter passed directly (fallback)
-            return _delegate.DynamicInvoke(parameter);
-        }
+        public override object? Invoke(object? parameter) => _invoker(parameter);
     }
 
     /// <summary>
-    /// Async multi-parameter compiled delegate that uses DynamicInvoke with an object array.
+    /// AOT-safe compiled delegate for asynchronous expressions/actions, backed by a pre-built
+    /// invoker that returns <see cref="Task{Object}"/>. The synchronous <see cref="Invoke"/>
+    /// blocks and unwraps (mirroring the other async wrappers); the async execution path calls
+    /// <see cref="InvokeAsync"/> directly. No reflection or DynamicInvoke — safe under Native AOT.
     /// </summary>
-    internal sealed class CompiledAsyncMultiParamDelegate : CompiledDelegate
+    internal sealed class CompiledAsyncInvoker : CompiledDelegate
     {
-        private readonly Delegate _delegate;
+        private readonly Func<object?, Task<object?>> _invoker;
 
-        public CompiledAsyncMultiParamDelegate(Delegate del) => _delegate = del;
+        public CompiledAsyncInvoker(Func<object?, Task<object?>> invoker)
+            => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
         public override object? Invoke(object? parameter)
-        {
-            if (parameter is RuleParameter[] paramArray)
-            {
-                var args = paramArray.Select(p => p.Value).ToArray();
-                dynamic task = _delegate.DynamicInvoke(args)!;
-                return task.ConfigureAwait(false).GetAwaiter().GetResult();
-            }
-            
-            dynamic singleTask = _delegate.DynamicInvoke(parameter)!;
-            return singleTask.ConfigureAwait(false).GetAwaiter().GetResult();
-        }
+            => _invoker(parameter).ConfigureAwait(false).GetAwaiter().GetResult();
 
-        public async Task<object?> InvokeAsync(object? parameter)
-        {
-            if (parameter is RuleParameter[] paramArray)
-            {
-                var args = paramArray.Select(p => p.Value).ToArray();
-                dynamic task = _delegate.DynamicInvoke(args)!;
-                return await task;
-            }
-            
-            dynamic singleTask = _delegate.DynamicInvoke(parameter)!;
-            return await singleTask;
-        }
+        public Task<object?> InvokeAsync(object? parameter) => _invoker(parameter);
     }
 
     /// <summary>
@@ -221,16 +196,11 @@ namespace RoslynRules.Models
             var parameters = invoke.GetParameters();
             var returnType = invoke.ReturnType;
 
-            // Multi-parameter delegates use the slower DynamicInvoke path
-            if (parameters.Length > 1)
-            {
-                if (returnType == typeof(Task) || 
-                    (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>)))
-                {
-                    return new CompiledAsyncMultiParamDelegate(del);
-                }
-                return new CompiledMultiParamDelegate(del);
-            }
+            // A rule takes exactly one parameter; wrap multiple values in a struct/class.
+            if (parameters.Length != 1)
+                throw new NotSupportedException(
+                    $"Rules take exactly one parameter, but the compiled delegate has {parameters.Length}. " +
+                    "Wrap multiple values in a struct or class and pass that single object.");
 
             var paramType = parameters[0].ParameterType;
 

@@ -8,6 +8,39 @@ nav_order: 5
 
 # Migration
 
+## Breaking: a rule now takes exactly one parameter
+
+A rule takes **exactly one** `RuleParameter`. The previous multi-parameter support (up to 16
+parameters) has been removed. When a rule needs several values, wrap them in a small struct or
+class and pass one `RuleParameter` of that type; reference the wrapper's members in the
+expression.
+
+Before (multi-parameter):
+```csharp
+var rule = new Rule { Expression = "price > 0 && quantity > 0" };
+
+workflow.Compile(new[]
+{
+    new RuleParameter("price", typeof(decimal)),
+    new RuleParameter("quantity", typeof(int))
+});
+```
+
+After (single parameter + wrapper):
+```csharp
+public record Order(decimal Price, int Quantity);
+
+var rule = new Rule { Expression = "order.Price > 0 && order.Quantity > 0" };
+
+workflow.Compile(new RuleParameter("order", typeof(Order)));
+```
+
+`Compile`, `Execute`, `ExecuteAsync`, `ExecuteParallel`, `ExecuteParallelAsync`, and
+`ExecuteBufferedAsync` now take a single `RuleParameter` instead of a `RuleParameter[]`.
+`RuleExecutingEventArgs.Parameters` has been renamed to `Parameter` (a single `RuleParameter`).
+
+---
+
 ## From 0.x to 1.x
 
 ### Breaking Changes
@@ -15,29 +48,21 @@ nav_order: 5
 | 0.x | 1.x | Migration |
 |-----|-----|-----------|
 | `Rule.Id` auto-generated | `Rule.Id` still auto-generated | No change |
-| Single parameter only | Multi-parameter support | Remove wrapper structs |
+| One parameter per rule | One parameter per rule | Wrap multiple values in a struct/class |
 | `workflow.Rules` mutable after compile | Immutable after `Compile()` | Add rules before compile |
 | No `ValidateSemantics` | Static `ValidateSemantics` overloads | Use for input validation |
 | `AssemblyReferenceProvider` basic | Whitelist + hardening | Review whitelist |
 
-### Multi-Parameter Migration
+### Wrapping Multiple Values
 
-Before (0.x):
+A rule takes exactly one parameter. Wrap multiple values in a struct or class and
+reference its members in the expression:
+
 ```csharp
-// Wrap in struct
 public record Input(int A, int B);
-var param = new RuleParameter("input", typeof(Input), new Input(1, 2));
-var rule = new Rule { Expression = "input.A > input.B" };
-```
 
-After (1.x):
-```csharp
-// Direct multi-parameter
-var parameters = new[] {
-    new RuleParameter("a", typeof(int), 1),
-    new RuleParameter("b", typeof(int), 2)
-};
-var rule = new Rule { Expression = "a > b" };
+var rule = new Rule { Expression = "input.A > input.B" };
+var param = new RuleParameter("input", typeof(Input), new Input(1, 2));
 ```
 
 ### Workflow Immutability
@@ -79,7 +104,7 @@ Rule.ValidateSemantics(userExpression, typeof(Customer), "customer");
 | `Rule.RuleName` | `Rule.Description` |
 | `Rule.SuccessEvent` | Use `Rule.Action` |
 | `Rule.ErrorMessage` | Not needed — exceptions on failure |
-| Multi-parameter | ✅ Supported directly (up to 16) |
+| Multi-parameter | One parameter — wrap multiple values in a struct/class |
 | `DynamicInvoke` | Typed delegates |
 
 ## Example Migration
@@ -114,25 +139,19 @@ var compileParam = new RuleParameter("customer", typeof(Customer));
 var executeParam = new RuleParameter("customer", typeof(Customer), customer);
 
 workflow.Validate();
-workflow.Compile(new[] { compileParam });
+workflow.Compile(compileParam);
 
-var results = workflow.Execute(new[] { executeParam });
+var results = workflow.Execute(executeParam);
 ```
 
-**Tip:** You can compile without values if you separate compilation from execution:
+**Tip:** You can compile without a value if you separate compilation from execution:
 
 ```csharp
-// Compile at startup with null values — types are what matter
-workflow.Compile(new[]
-{
-    new RuleParameter("customer", typeof(Customer))  // value defaults to null
-});
+// Compile at startup with a null value — the type is what matters
+workflow.Compile(new RuleParameter("customer", typeof(Customer))); // value defaults to null
 
-// Execute later with real instances
-var results = workflow.Execute(new[]
-{
-    new RuleParameter("customer", typeof(Customer), customer)
-});
+// Execute later with a real instance
+var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), customer));
 ```
 
 ## Breaking Changes
@@ -150,7 +169,7 @@ var results = workflow.Execute(new[]
 | Thread safety | Immutable rules, no locks |
 | Validation | Catch errors before runtime |
 | Async | Native async/await support |
-| Multi-parameter | Up to 16 parameters directly |
+| Single parameter | One typed parameter — wrap multiple values in a struct/class |
 
 ## License
 

@@ -18,7 +18,7 @@ public static class RuleChainingDemo
         var regular = DemoRunner.Customers.First(c => !c.IsVip);
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        discountRule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        discountRule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(Customer), vip);
         var result = discountRule.Execute(param);

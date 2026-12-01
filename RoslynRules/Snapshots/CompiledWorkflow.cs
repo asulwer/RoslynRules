@@ -71,10 +71,10 @@ public sealed class CompiledWorkflow
     /// <param name="parameters">Parameter definitions used for compilation.</param>
     /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
     /// <param name="referenceProvider">Optional custom assembly reference provider.</param>
-    public static CompiledWorkflow Compile(Workflow workflow, RuleParameter[] parameters, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+    public static CompiledWorkflow Compile(Workflow workflow, RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
     {
         AotCompatibility.ThrowIfAot(nameof(CompiledWorkflow.Compile));
-        workflow.Compile(parameters, additionalNamespaces, referenceProvider);
+        workflow.Compile(parameter, additionalNamespaces, referenceProvider);
         return new CompiledWorkflow(workflow);
     }
 
@@ -82,29 +82,29 @@ public sealed class CompiledWorkflow
     /// Executes all active rules sequentially.
     /// AOT-safe: only executes pre-compiled delegates.
     /// </summary>
-    public IEnumerable<RuleResult> Execute(params RuleParameter[] parameters)
-        => _workflow.Execute(parameters);
+    public IEnumerable<RuleResult> Execute(RuleParameter parameter)
+        => _workflow.Execute(parameter);
 
     /// <summary>
     /// Executes all active rules in parallel.
     /// AOT-safe: only executes pre-compiled delegates.
     /// </summary>
-    public RuleResult[] ExecuteParallel(params RuleParameter[] parameters)
-        => _workflow.ExecuteParallel(parameters);
+    public RuleResult[] ExecuteParallel(RuleParameter parameter)
+        => _workflow.ExecuteParallel(parameter);
 
     /// <summary>
     /// Executes all active rules asynchronously.
     /// AOT-safe: only executes pre-compiled delegates.
     /// </summary>
-    public IAsyncEnumerable<RuleResult> ExecuteAsync(RuleParameter[] parameters, System.Threading.CancellationToken cancellationToken = default)
-        => _workflow.ExecuteAsync(parameters, cancellationToken);
+    public IAsyncEnumerable<RuleResult> ExecuteAsync(RuleParameter parameter, System.Threading.CancellationToken cancellationToken = default)
+        => _workflow.ExecuteAsync(parameter, cancellationToken);
 
     /// <summary>
     /// Executes all active rules in parallel asynchronously.
     /// AOT-safe: only executes pre-compiled delegates.
     /// </summary>
-    public System.Threading.Tasks.Task<RuleResult[]> ExecuteParallelAsync(RuleParameter[] parameters, System.Threading.CancellationToken cancellationToken = default)
-        => _workflow.ExecuteParallelAsync(parameters, cancellationToken);
+    public System.Threading.Tasks.Task<RuleResult[]> ExecuteParallelAsync(RuleParameter parameter, System.Threading.CancellationToken cancellationToken = default)
+        => _workflow.ExecuteParallelAsync(parameter, cancellationToken);
 
     /// <summary>
     /// Validates the compiled workflow.

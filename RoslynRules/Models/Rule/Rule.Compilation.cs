@@ -21,23 +21,27 @@ namespace RoslynRules.Models
         /// <param name="parameters">Parameter definitions used for compilation.</param>
         /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
         /// <param name="referenceProvider">Optional custom assembly reference provider for sandboxing.</param>
-        public void Compile(Compiler.ExpressionCompiler compiler, RuleParameter[] parameters, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+        public void Compile(Compiler.ExpressionCompiler compiler, RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
             AotCompatibility.ThrowIfAot(nameof(Rule.Compile));
 
-            // Store parameter schemas for execution-time validation.
-            _compiledParameters = parameters;
+            if (parameter is null)
+                throw new ArgumentNullException(nameof(parameter));
+
+            // Store the parameter schema for execution-time validation.
+            _compiledParameter = parameter;
 
             // Validate no circular references before compiling.
             ValidateNoCircularReferences();
+
+            var paramNames = new[] { parameter.Name };
 
             if (!string.IsNullOrEmpty(Expression))
             {
                 var isAsync = IsAsyncExpression(Expression);
                 var delegateType = isAsync
-                    ? BuildAsyncDelegateType(typeof(bool), parameters)
-                    : BuildDelegateType(typeof(bool), parameters);
-                var paramNames = parameters.Select(p => p.Name).ToArray();
+                    ? BuildAsyncDelegateType(typeof(bool), parameter)
+                    : BuildDelegateType(typeof(bool), parameter);
                 var rawDelegate = CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces, referenceProvider);
                 _compiledExpression = CompiledDelegateFactory.Wrap(rawDelegate);
             }
@@ -46,9 +50,8 @@ namespace RoslynRules.Models
             {
                 var isAsync = IsAsyncExpression(Action);
                 var delegateType = isAsync
-                    ? BuildAsyncDelegateType(typeof(void), parameters)
-                    : BuildDelegateType(typeof(void), parameters);
-                var paramNames = parameters.Select(p => p.Name).ToArray();
+                    ? BuildAsyncDelegateType(typeof(void), parameter)
+                    : BuildDelegateType(typeof(void), parameter);
                 var rawDelegate = CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces, referenceProvider);
                 _compiledAction = CompiledDelegateFactory.Wrap(rawDelegate);
             }
@@ -56,7 +59,7 @@ namespace RoslynRules.Models
             // Compile children recursively
             foreach (var child in ChildRules.Where(r => r.IsActive))
             {
-                child.Compile(compiler, parameters, additionalNamespaces, referenceProvider);
+                child.Compile(compiler, parameter, additionalNamespaces, referenceProvider);
             }
 
             _isCompiled = true; // Lock properties after compilation
@@ -87,118 +90,40 @@ namespace RoslynRules.Models
         }
 
         /// <summary>
-        /// Builds a Func or Action delegate type matching the parameter signature.
-        /// Supports any number of parameters.
+        /// Builds a single-parameter Func or Action delegate type.
+        /// A rule takes exactly one parameter; wrap multiple values in a struct/class.
         /// </summary>
         /// <example>
-        /// Single input, single return: Func&lt;Customer, bool&gt;
-        /// Single input, void return: Action&lt;Customer&gt;
-        /// Multiple inputs: Func&lt;int, string, bool&gt;
+        /// Value return: Func&lt;Customer, bool&gt;
+        /// Void return:  Action&lt;Customer&gt;
         /// </example>
         [RequiresUnreferencedCode("RoslynRules builds delegate types via MakeGenericType which trimming may strip.")]
-        private static Type BuildDelegateType(Type returnType, RuleParameter[] parameters)
+        private static Type BuildDelegateType(Type returnType, RuleParameter parameter)
         {
-            var paramTypes = parameters.Select(p => p.Type).ToArray();
-            
-            if (returnType == typeof(void))
-            {
-                if (paramTypes.Length == 0)
-                    return typeof(Action);
-                
-                // Action<T1, T2, ...> — up to 16 params natively supported
-                var actionType = GetActionType(paramTypes.Length);
-                return actionType.MakeGenericType(paramTypes);
-            }
-            else
-            {
-                // Func<T1, T2, ..., TReturn> — up to 16 params natively supported
-                var allTypes = paramTypes.Concat(new[] { returnType }).ToArray();
-                var funcType = GetFuncType(allTypes.Length);
-                return funcType.MakeGenericType(allTypes);
-            }
+            var paramType = parameter.Type;
+
+            return returnType == typeof(void)
+                ? typeof(Action<>).MakeGenericType(paramType)
+                : typeof(Func<,>).MakeGenericType(paramType, returnType);
         }
 
         /// <summary>
-        /// Builds an async delegate type returning Task&lt;TReturn&gt; or Task.
-        /// Supports any number of parameters.
+        /// Builds a single-parameter async delegate type returning Task&lt;TReturn&gt; or Task.
+        /// A rule takes exactly one parameter; wrap multiple values in a struct/class.
         /// </summary>
         /// <param name="returnType">The result type (not Task, the inner type).</param>
-        /// <param name="parameters">Parameter definitions.</param>
-        /// <returns>Func&lt;T1, T2, ..., Task&lt;TReturn&gt;&gt; or Func&lt;T1, T2, ..., Task&gt;.</returns>
+        /// <param name="parameter">The single parameter definition.</param>
+        /// <returns>Func&lt;TParam, Task&lt;TReturn&gt;&gt; or Func&lt;TParam, Task&gt;.</returns>
         [RequiresUnreferencedCode("RoslynRules builds async delegate types via MakeGenericType which trimming may strip.")]
-        private static Type BuildAsyncDelegateType(Type returnType, RuleParameter[] parameters)
+        private static Type BuildAsyncDelegateType(Type returnType, RuleParameter parameter)
         {
-            var paramTypes = parameters.Select(p => p.Type).ToArray();
-            
+            var paramType = parameter.Type;
+
             if (returnType == typeof(void))
-            {
-                var allTypes = paramTypes.Concat(new[] { typeof(Task) }).ToArray();
-                var funcType = GetFuncType(allTypes.Length);
-                return funcType.MakeGenericType(allTypes);
-            }
-            else
-            {
-                var taskType = typeof(Task<>).MakeGenericType(returnType);
-                var allTypes = paramTypes.Concat(new[] { taskType }).ToArray();
-                var funcType = GetFuncType(allTypes.Length);
-                return funcType.MakeGenericType(allTypes);
-            }
-        }
+                return typeof(Func<,>).MakeGenericType(paramType, typeof(Task));
 
-        /// <summary>
-        /// Gets the open generic Func type for the given arity (number of type parameters).
-        /// Supports up to 16 parameters (Func`17).
-        /// </summary>
-        private static Type GetFuncType(int arity)
-        {
-            return arity switch
-            {
-                2 => typeof(Func<,>),
-                3 => typeof(Func<,,>),
-                4 => typeof(Func<,,,>),
-                5 => typeof(Func<,,,,>),
-                6 => typeof(Func<,,,,,>),
-                7 => typeof(Func<,,,,,,>),
-                8 => typeof(Func<,,,,,,,>),
-                9 => typeof(Func<,,,,,,,,>),
-                10 => typeof(Func<,,,,,,,,,>),
-                11 => typeof(Func<,,,,,,,,,,>),
-                12 => typeof(Func<,,,,,,,,,,,>),
-                13 => typeof(Func<,,,,,,,,,,,,>),
-                14 => typeof(Func<,,,,,,,,,,,,,>),
-                15 => typeof(Func<,,,,,,,,,,,,,,>),
-                16 => typeof(Func<,,,,,,,,,,,,,,,>),
-                17 => typeof(Func<,,,,,,,,,,,,,,,,>),
-                _ => throw new NotSupportedException($"Rules support up to 16 parameters. Found {arity - 1} parameters.")
-            };
-        }
-
-        /// <summary>
-        /// Gets the open generic Action type for the given arity (number of type parameters).
-        /// Supports up to 16 parameters (Action`16).
-        /// </summary>
-        private static Type GetActionType(int arity)
-        {
-            return arity switch
-            {
-                1 => typeof(Action<>),
-                2 => typeof(Action<,>),
-                3 => typeof(Action<,,>),
-                4 => typeof(Action<,,,>),
-                5 => typeof(Action<,,,,>),
-                6 => typeof(Action<,,,,,>),
-                7 => typeof(Action<,,,,,,>),
-                8 => typeof(Action<,,,,,,,>),
-                9 => typeof(Action<,,,,,,,,>),
-                10 => typeof(Action<,,,,,,,,,>),
-                11 => typeof(Action<,,,,,,,,,,>),
-                12 => typeof(Action<,,,,,,,,,,,>),
-                13 => typeof(Action<,,,,,,,,,,,,>),
-                14 => typeof(Action<,,,,,,,,,,,,,>),
-                15 => typeof(Action<,,,,,,,,,,,,,,>),
-                16 => typeof(Action<,,,,,,,,,,,,,,,>),
-                _ => throw new NotSupportedException($"Rules support up to 16 parameters. Found {arity} parameters.")
-            };
+            var taskType = typeof(Task<>).MakeGenericType(returnType);
+            return typeof(Func<,>).MakeGenericType(paramType, taskType);
         }
 
         /// <summary>

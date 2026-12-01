@@ -18,10 +18,7 @@ namespace RoslynRules.Benchmarks
     public static class RuleTemplateBenchmark
     {
         private static readonly ExpressionCompiler _compiler = new();
-        private static readonly RuleParameter[] _parameters = new[]
-        {
-            new RuleParameter("customer", typeof(ExecutionBenchmarkCustomer), new ExecutionBenchmarkCustomer { Age = 25 })
-        };
+        private static readonly RuleParameter _parameters = new RuleParameter("customer", typeof(ExecutionBenchmarkCustomer), new ExecutionBenchmarkCustomer { Age = 25 });
 
         public static void Run()
         {

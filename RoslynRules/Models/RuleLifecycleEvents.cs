@@ -14,9 +14,9 @@ namespace RoslynRules.Models
         public Rule Rule { get; }
 
         /// <summary>
-        /// The parameters passed to the rule.
+        /// The parameter passed to the rule. A rule takes exactly one parameter.
         /// </summary>
-        public RuleParameter[] Parameters { get; }
+        public RuleParameter Parameter { get; }
 
         /// <summary>
         /// When true, the rule execution is skipped and a RuleResult with Success=true is returned.
@@ -28,10 +28,10 @@ namespace RoslynRules.Models
         /// </summary>
         public string? CancelReason { get; set; }
 
-        public RuleExecutingEventArgs(Rule rule, RuleParameter[] parameters)
+        public RuleExecutingEventArgs(Rule rule, RuleParameter parameter)
         {
             Rule = rule ?? throw new ArgumentNullException(nameof(rule));
-            Parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
+            Parameter = parameter ?? throw new ArgumentNullException(nameof(parameter));
         }
     }
 

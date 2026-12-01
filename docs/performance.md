@@ -65,19 +65,16 @@ Independent rules run on thread pool. No manual Task creation.
 
 Typical 100-rule workflow: ~50KB compiled, executes in microseconds.
 
-## Multi-Parameter Delegates
+## One Parameter per Rule
 
-RoslynRules supports up to 16 parameters directly. Single-parameter delegates use direct invocation (fastest). Multi-parameter delegates use `DynamicInvoke` with an object array (slightly slower).
-
-For maximum performance with multiple inputs, wrap them in a struct:
+A rule takes exactly one parameter, and it is invoked through a typed delegate directly —
+no `DynamicInvoke`, no object-array allocation per call. When a rule needs several values,
+wrap them in a struct or class and reference its members in the expression:
 
 ```csharp
-// Fastest: single parameter
+// One parameter: the wrapper holds every input
 public record CustomerInput(int Age, bool IsActive, string Name);
 var rule = new Rule { Expression = "input.Age >= 18 && input.IsActive" };
-
-// Convenient: multi-parameter (slightly slower)
-var rule = new Rule { Expression = "age >= 18 && isActive" };
 ```
 
 ## See Also

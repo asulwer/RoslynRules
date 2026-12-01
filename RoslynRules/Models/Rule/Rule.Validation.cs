@@ -170,17 +170,18 @@ namespace RoslynRules.Models
         /// missing types, incorrect method signatures, missing using directives, etc.
         /// </summary>
         /// <param name="compiler">Expression compiler for the dry-run compilation.</param>
-        /// <param name="parameters">Parameter definitions used for compilation.</param>
+        /// <param name="parameter">Parameter definition used for compilation. A rule takes exactly one parameter.</param>
         /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
         /// <exception cref="RuleCompilationException">Thrown if semantic errors are found in the Expression or Action.</exception>
-        public void ValidateSemantics(ExpressionCompiler compiler, RuleParameter[] parameters, string[]? additionalNamespaces = null)
+        public void ValidateSemantics(ExpressionCompiler compiler, RuleParameter parameter, string[]? additionalNamespaces = null)
         {
+            var paramNames = new[] { parameter.Name };
+
             if (!string.IsNullOrEmpty(Expression))
             {
                 try
                 {
-                    var delegateType = BuildDelegateType(typeof(object), parameters);
-                    var paramNames = parameters.Select(p => p.Name).ToArray();
+                    var delegateType = BuildDelegateType(typeof(object), parameter);
                     var exprDelegate = CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces);
                 }
                 catch (Exception ex)
@@ -194,8 +195,7 @@ namespace RoslynRules.Models
             {
                 try
                 {
-                    var delegateType = BuildDelegateType(typeof(void), parameters);
-                    var paramNames = parameters.Select(p => p.Name).ToArray();
+                    var delegateType = BuildDelegateType(typeof(void), parameter);
                     var actionDelegate = CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces);
                 }
                 catch (Exception ex)
@@ -207,7 +207,7 @@ namespace RoslynRules.Models
 
             foreach (var child in ChildRules.Where(r => r.IsActive))
             {
-                child.ValidateSemantics(compiler, parameters, additionalNamespaces);
+                child.ValidateSemantics(compiler, parameter, additionalNamespaces);
             }
         }
 
@@ -230,9 +230,9 @@ namespace RoslynRules.Models
 
             var rule = new Rule { Expression = expression, Description = "Semantic validation" };
             var compiler = new ExpressionCompiler();
-            var parameters = new[] { new RuleParameter(parameterName, parameterType) };
+            var parameter = new RuleParameter(parameterName, parameterType);
 
-            rule.ValidateSemantics(compiler, parameters, additionalNamespaces);
+            rule.ValidateSemantics(compiler, parameter, additionalNamespaces);
         }
 
         /// <summary>

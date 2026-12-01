@@ -11,7 +11,7 @@ namespace RoslynRules.Tests.Core
     /// </summary>
     public class RuleMutationTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _namespaces;
 
         private readonly ExpressionCompiler _compiler;
@@ -19,10 +19,7 @@ namespace RoslynRules.Tests.Core
         public RuleMutationTests()
         {
             _compiler = TestCompiler.Instance;
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25 })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25 });
             _namespaces = new[] { "RoslynRules.Tests" };
         }
 
@@ -58,7 +55,7 @@ namespace RoslynRules.Tests.Core
             var result = rule.Execute(_parameters);
 
             result.Success.Should().BeFalse();
-            ((TestCustomer)_parameters[0].Value!).IsAdult.Should().BeFalse();
+            ((TestCustomer)_parameters.Value!).IsAdult.Should().BeFalse();
         }
 
         [Fact]

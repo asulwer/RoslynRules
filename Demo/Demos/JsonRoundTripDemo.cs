@@ -21,7 +21,7 @@ public static class JsonRoundTripDemo
         var restored = JsonRuleLoader.DeserializeWorkflow(json);
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        restored.Compile(new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        restored.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First(c => c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), customer);

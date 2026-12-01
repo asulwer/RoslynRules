@@ -29,42 +29,42 @@ namespace RoslynRules.Abstractions
         /// Compiles all rules for the given parameter signature.
         /// Must be called once before execution.
         /// </summary>
-        /// <param name="parameters">Input parameter definitions (name + type).</param>
+        /// <param name="parameter">Input parameter definition (name + type). A rule takes exactly one parameter; wrap multiple values in a struct/class.</param>
         /// <param name="additionalNamespaces">Optional extra namespaces for compilation.</param>
         /// <param name="referenceProvider">Optional custom assembly reference provider for sandboxing.</param>
-        void Compile(RuleParameter[] parameters, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null);
+        void Compile(RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null);
 
         /// <summary>
-        /// Executes all rules sequentially against the provided input values.
+        /// Executes all rules sequentially against the provided input value.
         /// Must call <see cref="Compile"/> first.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values (name + value).</param>
+        /// <param name="parameter">Runtime parameter value (name + value).</param>
         /// <returns>Results for every executed rule.</returns>
-        IEnumerable<RuleResult> Execute(params RuleParameter[] parameters);
+        IEnumerable<RuleResult> Execute(RuleParameter parameter);
 
         /// <summary>
         /// Executes all rules asynchronously.
         /// For sync rules this is equivalent to <see cref="Execute"/> wrapped in an async stream.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values.</param>
+        /// <param name="parameter">Runtime parameter value.</param>
         /// <param name="cancellationToken">Optional cancellation token.</param>
         /// <returns>Async stream of results for every executed rule.</returns>
-        IAsyncEnumerable<RuleResult> ExecuteAsync(RuleParameter[] parameters, CancellationToken cancellationToken = default);
+        IAsyncEnumerable<RuleResult> ExecuteAsync(RuleParameter parameter, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Executes independent rules in parallel for maximum throughput.
         /// Rules with dependencies (DependsOnRuleId) still run after their dependency completes.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values.</param>
+        /// <param name="parameter">Runtime parameter value.</param>
         /// <returns>Results for every executed rule.</returns>
-        RuleResult[] ExecuteParallel(params RuleParameter[] parameters);
+        RuleResult[] ExecuteParallel(RuleParameter parameter);
 
         /// <summary>
         /// Executes rules in parallel asynchronously.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values.</param>
+        /// <param name="parameter">Runtime parameter value.</param>
         /// <param name="cancellationToken">Optional cancellation token.</param>
         /// <returns>Results for every executed rule.</returns>
-        Task<RuleResult[]> ExecuteParallelAsync(RuleParameter[] parameters, CancellationToken cancellationToken = default);
+        Task<RuleResult[]> ExecuteParallelAsync(RuleParameter parameter, CancellationToken cancellationToken = default);
     }
 }

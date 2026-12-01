@@ -39,61 +39,61 @@ workflow.Validate();     // Throws on errors
 workflow.ValidateAll();  // Returns ValidationError[]
 ```
 
-### `Compile(RuleParameter[], string[]?)`
+### `Compile(RuleParameter, string[]?, AssemblyReferenceProvider?)`
 
-Compiles all active rules. Uses an internal `ExpressionCompiler`.
+Compiles all active rules from a single parameter. Uses an internal `ExpressionCompiler`.
 
 ```csharp
-// Compile: only types matter, values can be null
-var compileParams = new[] { new RuleParameter("customer", typeof(Customer)) };
-workflow.Compile(compileParams);
+// Compile: only the type matters, value can be null
+var compileParam = new RuleParameter("customer", typeof(Customer));
+workflow.Compile(compileParam);
 
-// Execute: real values required
-var executeParams = new[] { new RuleParameter("customer", typeof(Customer), customer) };
-var results = workflow.Execute(executeParams);
+// Execute: a real value is required
+var executeParam = new RuleParameter("customer", typeof(Customer), customer);
+var results = workflow.Execute(executeParam);
 ```
 
-### `Execute(params RuleParameter[])`
+### `Execute(RuleParameter)`
 
 Sequential execution in priority order.
 
 ```csharp
-var results = workflow.Execute(parameters);
+var results = workflow.Execute(parameter);
 ```
 
-### `ExecuteParallel(params RuleParameter[])`
+### `ExecuteParallel(RuleParameter)`
 
 Parallel execution. Rules with dependencies execute after their dependencies complete.
 
 ```csharp
-var results = workflow.ExecuteParallel(parameters);
+var results = workflow.ExecuteParallel(parameter);
 ```
 
-### `ExecuteAsync(params RuleParameter[], CancellationToken)`
+### `ExecuteAsync(RuleParameter, CancellationToken = default)`
 
 Async streaming with cancellation support.
 
 ```csharp
-await foreach (var result in workflow.ExecuteAsync(parameters, cts.Token))
+await foreach (var result in workflow.ExecuteAsync(parameter, cts.Token))
 {
     if (!result.Success) break; // Short-circuit
 }
 ```
 
-### `ExecuteParallelAsync(params RuleParameter[], CancellationToken)`
+### `ExecuteParallelAsync(RuleParameter, CancellationToken = default)`
 
 Parallel async execution.
 
 ```csharp
-var results = await workflow.ExecuteParallelAsync(parameters, cts.Token);
+var results = await workflow.ExecuteParallelAsync(parameter, cts.Token);
 ```
 
-### `ExecuteBufferedAsync(params RuleParameter[], int bufferSize, CancellationToken)`
+### `ExecuteBufferedAsync(RuleParameter, int bufferSize = 10, CancellationToken = default)`
 
 Chunked streaming for large rule sets.
 
 ```csharp
-await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize: 10))
+await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize: 10))
 {
     ProcessBatch(chunk);
 }

@@ -7,7 +7,7 @@ namespace RoslynRules.Tests.Execution
 {
     public class RuleExecutionTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _namespaces;
 
         private readonly ExpressionCompiler _compiler;
@@ -15,10 +15,7 @@ namespace RoslynRules.Tests.Execution
         public RuleExecutionTests()
         {
             _compiler = TestCompiler.Instance;
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             _namespaces = new[] { "RoslynRules.Tests" };
         }
 
@@ -78,10 +75,7 @@ namespace RoslynRules.Tests.Execution
         public void Execute_Action_ModifiesParameter()
         {
             var customer = new TestCustomer { Age = 25, Name = "Alice" };
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(TestCustomer), customer);
 
             var rule = new Rule
             {
@@ -157,15 +151,12 @@ namespace RoslynRules.Tests.Execution
             var rule = new Rule
             {
                 Description = "Multi-param",
-                Expression = "a > 0 && b > 0",
+                Expression = "p.A > 0 && p.B > 0",
                 IsActive = true
             };
 
-            var parameters = new[]
-            {
-                new RuleParameter("a", typeof(int), 1),
-                new RuleParameter("b", typeof(int), 2)
-            };
+            // Multiple values are bundled into a single wrapper parameter.
+            var parameters = new RuleParameter("p", typeof(IntPair), new IntPair { A = 1, B = 2 });
 
             // Act - should not throw
             rule.Compile(_compiler, parameters, _namespaces);
@@ -199,14 +190,8 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            var compileParams = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
-            var executeParams = new[]
-            {
-                new RuleParameter("cust", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            var compileParams = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
+            var executeParams = new RuleParameter("cust", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
 
                         rule.Compile(_compiler, compileParams, _namespaces);
 
@@ -226,14 +211,8 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            var compileParams = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
-            var executeParams = new[]
-            {
-                new RuleParameter("customer", typeof(string), "not a customer")
-            };
+            var compileParams = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
+            var executeParams = new RuleParameter("customer", typeof(string), "not a customer");
 
                         rule.Compile(_compiler, compileParams, _namespaces);
 
@@ -253,10 +232,7 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            var parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
 
                         rule.Compile(_compiler, parameters, _namespaces);
 
