@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Native AOT execution path.** Rules can now run under Native AOT with no runtime Roslyn compilation and no reflection:
+  - `Workflow.BindCompiled(ICompiledRuleProvider)` / `Rule.BindCompiled(...)` populate a rule's compiled delegates from a build-time-generated provider instead of `Compile(...)`. Not gated by AOT detection.
+  - New `RoslynRules.Aot` namespace: `ICompiledRuleProvider` and `CompiledRuleBinding`, backed by reflection-free `CompiledInvoker` / `CompiledAsyncInvoker` wrappers.
+  - New **`RoslynRules.SourceGenerator`** package (opt-in) — a build-time generator that emits a `RoslynRules.Generated.CompiledRuleProvider` from three front-ends: assembly-level `[CompiledRule]` attributes, a `[RoslynRulesClass]` partial class with `[Rule]` partial methods, and JSON definition files listed as `AdditionalFiles` (flagged `IsRoslynRulesDefinition="true"`). Diagnostics `RR0001` (duplicate id) and `RR0002` (invalid id).
+  - `RoslynRules.Aot.Sample` demonstrates the path and (in CI) publishes with `PublishAot=true` as an end-to-end gate; the `Demo` app includes a "Compiled Provider (AOT)" section.
+
 ### Breaking Changes
 
 - **A rule now takes exactly ONE parameter.** The 1–16 multi-parameter support added in 2026.6.3 has been removed. `Compile`, `Execute`, `ExecuteParallel`, `ExecuteAsync`, `ExecuteParallelAsync`, and `ExecuteBufferedAsync` on `Rule`, `Workflow`, `RuleBatch`, `CompiledWorkflow`, and `IRuleEngine` now take a single `RuleParameter` instead of a `RuleParameter[]` / `params RuleParameter[]`. To pass multiple values, wrap them in a struct/class and pass that one object.

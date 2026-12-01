@@ -26,11 +26,20 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- JSON rule definitions consumed by the source generator (front-end C). -->
+  <ItemGroup>
+    <AdditionalFiles Include="RuleDefs\sample-rules.json" IsRoslynRulesDefinition="true" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="IsRoslynRulesDefinition" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\RoslynRules\RoslynRules.csproj" />
     <ProjectReference Include="..\RoslynRules.Json\RoslynRules.Json.csproj" />
     <ProjectReference Include="..\RoslynRules.Xml\RoslynRules.Xml.csproj" />
     <ProjectReference Include="..\RoslynRules.EntityFrameworkCore\RoslynRules.EntityFrameworkCore.csproj" />
+    <!-- Reference the source generator as an analyzer to verify the generated AOT provider end-to-end. -->
+    <ProjectReference Include="..\RoslynRules.SourceGenerator\RoslynRules.SourceGenerator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

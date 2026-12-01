@@ -1,4 +1,5 @@
 using RoslynRules.Abstractions;
+using RoslynRules.Aot;
 using RoslynRules.Compiler;
 using RoslynRules.Exceptions;
 using System;
@@ -345,6 +346,27 @@ namespace RoslynRules.Models
             foreach (var rule in _rules.Where(r => r.IsActive))
             {
                 rule.Compile(_compiler, parameter, additionalNamespaces, referenceProvider);
+            }
+            _isCompiled = true;
+        }
+
+        /// <summary>
+        /// Binds pre-compiled delegates for every active rule from a build-time, source-generated
+        /// <see cref="ICompiledRuleProvider"/> instead of compiling via Roslyn. This is the
+        /// Native-AOT execution path and is safe to call when dynamic code generation is unavailable:
+        /// no reflection, no assembly loading. Call once before execution in place of
+        /// <see cref="Compile"/>.
+        /// </summary>
+        /// <param name="provider">Supplies compiled bindings keyed by rule id.</param>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="provider"/> is null.</exception>
+        public void BindCompiled(ICompiledRuleProvider provider)
+        {
+            if (provider is null)
+                throw new ArgumentNullException(nameof(provider));
+
+            foreach (var rule in _rules.Where(r => r.IsActive))
+            {
+                rule.BindCompiled(provider);
             }
             _isCompiled = true;
         }

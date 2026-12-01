@@ -14,9 +14,11 @@
   <Project Path="Demo/Demo.csproj">
     <BuildType Solution="Release|x86" Project="Debug" />
   </Project>
+  <Project Path="RoslynRules.Aot.Sample/RoslynRules.Aot.Sample.csproj" />
   <Project Path="RoslynRules.Benchmarks/RoslynRules.Benchmarks.csproj" />
   <Project Path="RoslynRules.EntityFrameworkCore/RoslynRules.EntityFrameworkCore.csproj" />
   <Project Path="RoslynRules.Json/RoslynRules.Json.csproj" />
+  <Project Path="RoslynRules.SourceGenerator/RoslynRules.SourceGenerator.csproj" />
   <Project Path="RoslynRules.Tests/RoslynRules.Tests.csproj">
     <BuildType Solution="Release|x86" Project="Debug" />
   </Project>

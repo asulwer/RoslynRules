@@ -419,6 +419,10 @@ namespace RoslynRules.Models
                 {
                     exprResult = await asyncExpr.InvokeAsync(paramValue);
                 }
+                else if (_compiledExpression is CompiledAsyncInvoker asyncInvokerExpr)
+                {
+                    exprResult = await asyncInvokerExpr.InvokeAsync(paramValue);
+                }
                 else
                 {
                     exprResult = _compiledExpression.Invoke(paramValue);
@@ -437,6 +441,10 @@ namespace RoslynRules.Models
                 if (_compiledAction is CompiledAsyncAction<object?> asyncAction)
                 {
                     actionResult = await asyncAction.InvokeAsync(paramValue);
+                }
+                else if (_compiledAction is CompiledAsyncInvoker asyncInvokerAction)
+                {
+                    actionResult = await asyncInvokerAction.InvokeAsync(paramValue);
                 }
                 else
                 {

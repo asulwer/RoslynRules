@@ -138,6 +138,42 @@ namespace RoslynRules.Models
     }
 
     /// <summary>
+    /// AOT-safe compiled delegate backed by a pre-built invoker function. The invoker receives the
+    /// execution engine's parameter value (a rule takes exactly one parameter) and returns the
+    /// result. Unlike <see cref="CompiledFunc{TParam,TReturn}"/>, both construction and invocation
+    /// require no reflection, so this is safe under Native AOT. The RoslynRules source generator
+    /// emits the invoker with an explicit cast.
+    /// </summary>
+    internal sealed class CompiledInvoker : CompiledDelegate
+    {
+        private readonly Func<object?, object?> _invoker;
+
+        public CompiledInvoker(Func<object?, object?> invoker)
+            => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
+
+        public override object? Invoke(object? parameter) => _invoker(parameter);
+    }
+
+    /// <summary>
+    /// AOT-safe compiled delegate for asynchronous expressions/actions, backed by a pre-built
+    /// invoker that returns <see cref="Task{Object}"/>. The synchronous <see cref="Invoke"/>
+    /// blocks and unwraps (mirroring the other async wrappers); the async execution path calls
+    /// <see cref="InvokeAsync"/> directly. No reflection or DynamicInvoke — safe under Native AOT.
+    /// </summary>
+    internal sealed class CompiledAsyncInvoker : CompiledDelegate
+    {
+        private readonly Func<object?, Task<object?>> _invoker;
+
+        public CompiledAsyncInvoker(Func<object?, Task<object?>> invoker)
+            => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
+
+        public override object? Invoke(object? parameter)
+            => _invoker(parameter).ConfigureAwait(false).GetAwaiter().GetResult();
+
+        public Task<object?> InvokeAsync(object? parameter) => _invoker(parameter);
+    }
+
+    /// <summary>
     /// Factory that creates the appropriate CompiledDelegate wrapper from a raw Delegate.
     /// Supports single and multiple input parameters.
     /// Automatically detects async delegates (returning Task or Task<T>) and wraps accordingly.
