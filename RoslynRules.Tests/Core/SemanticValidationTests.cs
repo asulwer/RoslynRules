@@ -11,14 +11,11 @@ namespace RoslynRules.Tests.Core
     /// </summary>
     public class SemanticValidationTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
 
         public SemanticValidationTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25 })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25 });
         }
 
         [Fact]

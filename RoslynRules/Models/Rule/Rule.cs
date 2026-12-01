@@ -20,8 +20,9 @@ namespace RoslynRules.Models
         private CompiledDelegate? _compiledAction;
         private bool _isCompiled;
 
-        // Stores the compile-time parameter schemas for validation at execution.
-        private RuleParameter[] _compiledParameters = Array.Empty<RuleParameter>();
+        // Stores the compile-time parameter schema for validation at execution.
+        // A rule takes exactly one parameter; wrap multiple values in a struct/class.
+        private RuleParameter? _compiledParameter;
 
         // Result cache for memoization.
         private readonly Execution.RuleCache _resultCache = new();

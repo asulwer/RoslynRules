@@ -32,10 +32,7 @@ namespace RoslynRules.Tests.Execution
             customer.Name = "Alice";
             customer.Age = 25;
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var rule = new Rule
             {
@@ -57,10 +54,7 @@ namespace RoslynRules.Tests.Execution
             dynamic customer = new ExpandoObject();
             customer.Name = "Alice";
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var rule = new Rule
             {
@@ -83,10 +77,7 @@ namespace RoslynRules.Tests.Execution
             customer.Address = new ExpandoObject();
             customer.Address.City = "Phoenix";
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var rule = new Rule
             {
@@ -109,10 +100,7 @@ namespace RoslynRules.Tests.Execution
             customer.Name = "Alice";
             // Note: customer.Age is NOT set (returns null)
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var rule = new Rule
             {
@@ -135,10 +123,7 @@ namespace RoslynRules.Tests.Execution
             customer.Name = "Alice";
             customer.IsAdult = false;
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var rule = new Rule
             {
@@ -163,10 +148,7 @@ namespace RoslynRules.Tests.Execution
             customer.Name = "Alice";
             customer.Age = 25;
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var workflow = new Workflow
             {
@@ -204,10 +186,7 @@ namespace RoslynRules.Tests.Execution
             customer.Age = 25;
             customer.IsVerified = true;
 
-            var parameters = new[]
-            {
-                new RuleParameter("customer", typeof(object), customer)
-            };
+            var parameters = new RuleParameter("customer", typeof(object), customer);
 
             var parent = new Rule
             {

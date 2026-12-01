@@ -12,14 +12,11 @@ namespace RoslynRules.Tests.Execution
     /// </summary>
     public class RuleLifecycleEventTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
 
         public RuleLifecycleEventTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 30, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 30, Name = "Alice" });
         }
 
         [Fact]
@@ -40,7 +37,7 @@ namespace RoslynRules.Tests.Execution
             {
                 executingFired = true;
                 args.Rule.Should().Be(rule);
-                args.Parameters.Should().BeEquivalentTo(_parameters);
+                args.Parameter.Should().BeEquivalentTo(_parameters);
                 args.Cancel.Should().BeFalse();
             };
 

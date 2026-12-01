@@ -12,15 +12,12 @@ namespace RoslynRules.Tests.Execution
     /// </summary>
     public class RuleCacheTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly ExpressionCompiler _compiler;
 
         public RuleCacheTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 30, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 30, Name = "Alice" });
             _compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
         }
 
@@ -125,14 +122,8 @@ namespace RoslynRules.Tests.Execution
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
 
-            var params1 = new[]
-            {
-                new RuleParameter("age", typeof(int), 30)
-            };
-            var params2 = new[]
-            {
-                new RuleParameter("age", typeof(int), 15)
-            };
+            var params1 = new RuleParameter("age", typeof(int), 30);
+            var params2 = new RuleParameter("age", typeof(int), 15);
 
             rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
 
@@ -229,14 +220,8 @@ namespace RoslynRules.Tests.Execution
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
 
-            var params1 = new[]
-            {
-                new RuleParameter("items", typeof(List<string>), new List<string> { "A", "B" })
-            };
-            var params2 = new[]
-            {
-                new RuleParameter("items", typeof(List<string>), new List<string> { "C", "D" })
-            };
+            var params1 = new RuleParameter("items", typeof(List<string>), new List<string> { "A", "B" });
+            var params2 = new RuleParameter("items", typeof(List<string>), new List<string> { "C", "D" });
 
             rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
 
@@ -262,8 +247,8 @@ namespace RoslynRules.Tests.Execution
             var list1 = new List<string> { "A", "B" };
             var list2 = new List<string> { "A", "B" }; // same contents, different instance
 
-            var params1 = new[] { new RuleParameter("items", typeof(List<string>), list1) };
-            var params2 = new[] { new RuleParameter("items", typeof(List<string>), list2) };
+            var params1 = new RuleParameter("items", typeof(List<string>), list1);
+            var params2 = new RuleParameter("items", typeof(List<string>), list2);
 
             rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
 
@@ -280,7 +265,7 @@ namespace RoslynRules.Tests.Execution
         public void Execute_Cache_MutatedReferenceParameter_ReEvaluates()
         {
             var customer = new TestCustomer { Age = 30, Name = "Alice" };
-            var parameters = new[] { new RuleParameter("customer", typeof(TestCustomer), customer) };
+            var parameters = new RuleParameter("customer", typeof(TestCustomer), customer);
 
             var rule = new Rule
             {
@@ -314,8 +299,8 @@ namespace RoslynRules.Tests.Execution
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
 
-            var params1 = new[] { new RuleParameter("items", typeof(string[]), new[] { "x", "y" }) };
-            var params2 = new[] { new RuleParameter("items", typeof(string[]), new[] { "a" }) };
+            var params1 = new RuleParameter("items", typeof(string[]), new[] { "x", "y" });
+            var params2 = new RuleParameter("items", typeof(string[]), new[] { "a" });
 
             rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
 

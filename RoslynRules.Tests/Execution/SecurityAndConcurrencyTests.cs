@@ -14,15 +14,9 @@ namespace RoslynRules.Tests.Execution
     public class SecurityAndConcurrencyTests
     {
         private readonly ExpressionCompiler _compiler = new ExpressionCompiler();
-        private readonly RuleParameter[] _compileParams = new[]
-        {
-            new RuleParameter("x", typeof(int))
-        };
+        private readonly RuleParameter _compileParams = new RuleParameter("x", typeof(int));
 
-        private readonly RuleParameter[] _executeParams = new[]
-        {
-            new RuleParameter("x", typeof(int), 1)
-        };
+        private readonly RuleParameter _executeParams = new RuleParameter("x", typeof(int), 1);
 
         [Fact]
         public void MaliciousExpression_FileDelete_IsBlockedByCompilation()
@@ -171,7 +165,7 @@ namespace RoslynRules.Tests.Execution
                 Rules = { dependent, dependency }  // Note: dependent listed first
             };
 
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             workflow.Compile(parameters);
 
             var results = workflow.ExecuteParallel(parameters);

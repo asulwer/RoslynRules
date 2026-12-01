@@ -13,14 +13,11 @@ namespace RoslynRules.Tests.WorkflowTests
     /// </summary>
     public class WorkflowAsyncTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
 
         public WorkflowAsyncTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
         }
 
         [Fact]

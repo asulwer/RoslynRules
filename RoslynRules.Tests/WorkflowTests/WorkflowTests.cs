@@ -7,15 +7,12 @@ namespace RoslynRules.Tests.WorkflowTests
 {
     public class WorkflowTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _namespaces;
 
         public WorkflowTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             _namespaces = new[] { "RoslynRules.Tests" };
         }
 

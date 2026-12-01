@@ -30,7 +30,7 @@ public static class EntityFrameworkDemo
         Console.WriteLine($"  Converted to domain model with {workflow.Rules.Count} top-level rules");
 
         // ── Compile and execute ──
-        var compileParams = new[] { new RuleParameter("items", typeof(List<GroceryItem>)) };
+        var compileParams = new RuleParameter("items", typeof(List<GroceryItem>));
         workflow.Compile(compileParams, null, DemoRunner.ReferenceProvider);
 
         foreach (var list in lists)
@@ -41,7 +41,7 @@ public static class EntityFrameworkDemo
                 .Cast<GroceryItem>()
                 .ToList();
 
-            var execParams = new[] { new RuleParameter("items", typeof(List<GroceryItem>), listItems) };
+            var execParams = new RuleParameter("items", typeof(List<GroceryItem>), listItems);
             var results = workflow.Execute(execParams).ToArray();
 
             Console.WriteLine();

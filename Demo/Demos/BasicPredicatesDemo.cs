@@ -18,7 +18,7 @@ public static class BasicPredicatesDemo
 
         // Compile once, execute multiple times
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(Customer), adult);
         var result = rule.Execute(param);
@@ -34,7 +34,7 @@ public static class BasicPredicatesDemo
             Description = "Valid email",
             Expression = "System.Text.RegularExpressions.Regex.IsMatch(customer.Email, \"^[^@]+@[^@]+\\\\.[^@]+$\")"
         };
-        emailRule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        emailRule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         param = new RuleParameter("customer", typeof(Customer), adult);
         result = emailRule.Execute(param);

@@ -15,15 +15,9 @@ namespace RoslynRules.Tests.Models
     /// </summary>
     public class RuleEngineInterfaceTests
     {
-        private readonly RuleParameter[] _compileParams = new[]
-        {
-            new RuleParameter("customer", typeof(TestCustomer))
-        };
+        private readonly RuleParameter _compileParams = new RuleParameter("customer", typeof(TestCustomer));
 
-        private readonly RuleParameter[] _executeParams = new[]
-        {
-            new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25 })
-        };
+        private readonly RuleParameter _executeParams = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25 });
 
         // ==================== WORKFLOW ====================
 

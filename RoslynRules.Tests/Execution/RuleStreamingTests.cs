@@ -12,14 +12,11 @@ namespace RoslynRules.Tests.Execution
 {
     public class RuleStreamingTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
 
         public RuleStreamingTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
         }
 
         // ==================== CancellationToken on ExecuteAsync ====================

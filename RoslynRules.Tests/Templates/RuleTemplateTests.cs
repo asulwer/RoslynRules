@@ -14,16 +14,13 @@ namespace RoslynRules.Tests.Templates
     public class RuleTemplateTests
     {
         private readonly ExpressionCompiler _compiler;
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _assemblies;
 
         public RuleTemplateTests()
         {
             _compiler = TestCompiler.Instance;
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             _assemblies = new[] { "RoslynRules.Tests", "System" };
         }
 
@@ -140,7 +137,7 @@ namespace RoslynRules.Tests.Templates
 
             var result = rule.Execute(_parameters);
             result.Success.Should().BeTrue();
-            ((TestCustomer)_parameters[0].Value!).IsAdult.Should().BeTrue();
+            ((TestCustomer)_parameters.Value!).IsAdult.Should().BeTrue();
         }
 
         // ==================== Placeholder Extraction ====================

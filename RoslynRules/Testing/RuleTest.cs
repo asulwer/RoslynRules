@@ -16,7 +16,7 @@ namespace RoslynRules.Testing
         private readonly string _name;
         private readonly Workflow? _workflow;
         private readonly Rule? _rule;
-        private readonly List<RuleParameter> _parameters = new();
+        private RuleParameter? _parameter;
         private readonly List<string> _namespaces = new();
         private readonly List<Func<RuleResult, RuleResult>> _assertions = new();
         private Type? _parameterType;
@@ -55,7 +55,7 @@ namespace RoslynRules.Testing
         {
             _parameterType = typeof(T);
             _parameterValue = value;
-            _parameters.Add(new RuleParameter(name, typeof(T), value));
+            _parameter = new RuleParameter(name, typeof(T), value);
             return this;
         }
 
@@ -201,15 +201,15 @@ namespace RoslynRules.Testing
         {
             if (_rule == null) throw new InvalidOperationException();
 
-            var parameters = _parameters.ToArray();
+            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
             var namespaces = _namespaces.ToArray();
 
             _rule.Validate();
 
             var compiler = new ExpressionCompiler();
-            _rule.Compile(compiler, parameters, namespaces.Length > 0 ? namespaces : null);
+            _rule.Compile(compiler, parameter, namespaces.Length > 0 ? namespaces : null);
 
-            var result = _rule.Execute(parameters);
+            var result = _rule.Execute(parameter);
             return ApplyAssertions(result);
         }
 
@@ -217,13 +217,13 @@ namespace RoslynRules.Testing
         {
             if (_workflow == null) throw new InvalidOperationException();
 
-            var parameters = _parameters.ToArray();
+            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
             var namespaces = _namespaces.ToArray();
 
             _workflow.Validate();
-            _workflow.Compile(parameters, namespaces.Length > 0 ? namespaces : null);
+            _workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
 
-            var results = _workflow.Execute(parameters).ToList();
+            var results = _workflow.Execute(parameter).ToList();
             var result = results.Count == 1
                 ? results[0]
                 : new RuleResult(
@@ -240,15 +240,15 @@ namespace RoslynRules.Testing
         {
             if (_rule == null) throw new InvalidOperationException();
 
-            var parameters = _parameters.ToArray();
+            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
             var namespaces = _namespaces.ToArray();
 
             _rule.Validate();
 
             var compiler = new ExpressionCompiler();
-            _rule.Compile(compiler, parameters, namespaces.Length > 0 ? namespaces : null);
+            _rule.Compile(compiler, parameter, namespaces.Length > 0 ? namespaces : null);
 
-            var result = await _rule.ExecuteAsync(parameters);
+            var result = await _rule.ExecuteAsync(parameter);
             return ApplyAssertions(result);
         }
 
@@ -256,14 +256,14 @@ namespace RoslynRules.Testing
         {
             if (_workflow == null) throw new InvalidOperationException();
 
-            var parameters = _parameters.ToArray();
+            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
             var namespaces = _namespaces.ToArray();
 
             _workflow.Validate();
-            _workflow.Compile(parameters, namespaces.Length > 0 ? namespaces : null);
+            _workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
 
             var results = new List<RuleResult>();
-            await foreach (var r in _workflow.ExecuteAsync(parameters))
+            await foreach (var r in _workflow.ExecuteAsync(parameter))
             {
                 results.Add(r);
             }

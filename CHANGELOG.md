@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- **A rule now takes exactly ONE parameter.** The 1–16 multi-parameter support added in 2026.6.3 has been removed. `Compile`, `Execute`, `ExecuteParallel`, `ExecuteAsync`, `ExecuteParallelAsync`, and `ExecuteBufferedAsync` on `Rule`, `Workflow`, `RuleBatch`, `CompiledWorkflow`, and `IRuleEngine` now take a single `RuleParameter` instead of a `RuleParameter[]` / `params RuleParameter[]`. To pass multiple values, wrap them in a struct/class and pass that one object.
+
+  ```csharp
+  // Before (multi-parameter)
+  workflow.Compile(new[] { new RuleParameter("x", typeof(int)), new RuleParameter("y", typeof(int)) });
+  workflow.Execute(new RuleParameter("x", typeof(int), 3), new RuleParameter("y", typeof(int), 4)); // "x + y > 5"
+
+  // After (single parameter — wrap in a type)
+  public sealed class Point { public int X { get; set; } public int Y { get; set; } }
+  workflow.Compile(new RuleParameter("p", typeof(Point)));
+  workflow.Execute(new RuleParameter("p", typeof(Point), new Point { X = 3, Y = 4 })); // "p.X + p.Y > 5"
+  ```
+
+  Also affected: `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`, `RuleTemplate.Instantiate`, and the instance `Rule.ValidateSemantics(compiler, …)` overload now take a single `RuleParameter`. `RuleExecutingEventArgs.Parameters` (array) is renamed to `Parameter` (single). The static `Rule.ValidateSemantics(string, …)` overloads are unchanged (already single-parameter).
+
 ### Changed
 
 - Target framework moved to `net10.0` only; dropped `net8.0` and `net9.0` multi-targeting across all projects
@@ -17,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Multi-parameter rule support and the `CompiledMultiParamDelegate` / `CompiledAsyncMultiParamDelegate` invocation types (see Breaking Changes). The removed path also relied on `Delegate.DynamicInvoke`, which is not Native-AOT-safe; single-parameter rules invoke through typed, reflection-free delegates.
 - Explicit `System.Text.Json` package reference — the type is now provided by the `net10.0` shared framework (resolves `NU1510`)
 
 ## [2026.6.3] - 2026-06-03

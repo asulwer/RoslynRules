@@ -21,7 +21,7 @@ public static class WorkflowVsRuleBatchDemo
 
         var customer = DemoRunner.Customers.First(c => c.Age >= 18 && c.IsActive && c.Orders.Count > 0);
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        wf.Compile(new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        wf.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(Customer), customer);
 

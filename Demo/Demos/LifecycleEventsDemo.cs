@@ -16,7 +16,7 @@ public static class LifecycleEventsDemo
             Console.WriteLine($"  Event: '{args.Rule.Description}' executed in {args.Elapsed.TotalMilliseconds:F2}ms");
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First(c => c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), customer);

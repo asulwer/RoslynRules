@@ -203,7 +203,7 @@ namespace RoslynRules.Tests.Core
                 Version = new RuleVersion(1, 0, 0)
             };
 
-            rule.Compile(compiler, new[] { new RuleParameter("x", typeof(bool)) });
+            rule.Compile(compiler, new RuleParameter("x", typeof(bool)));
 
             Action act = () => rule.BumpPatchVersion();
             act.Should().Throw<RuleCompilationException>();
@@ -220,7 +220,7 @@ namespace RoslynRules.Tests.Core
                 }
             };
 
-            workflow.Compile(new[] { new RuleParameter("x", typeof(bool)) });
+            workflow.Compile(new RuleParameter("x", typeof(bool)));
 
             Action act = () => workflow.BumpPatchVersion();
             act.Should().Throw<InvalidOperationException>();

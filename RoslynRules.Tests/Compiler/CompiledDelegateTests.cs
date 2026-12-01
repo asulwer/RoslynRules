@@ -76,11 +76,12 @@ namespace RoslynRules.Tests.Compiler
         }
 
         [Fact]
-        public void CompiledDelegateFactory_Wrap_MultiParameter_ReturnsCompiledMultiParamDelegate()
+        public void CompiledDelegateFactory_Wrap_MultiParameter_ThrowsNotSupported()
         {
+            // Rules now take exactly one parameter; wrapping a multi-parameter
+            // delegate is no longer supported and must throw.
             Func<object, object, bool> func = (a, b) => true;
-            var result = CompiledDelegateFactory.Wrap(func);
-            Assert.IsType<CompiledMultiParamDelegate>(result);
+            Assert.Throws<NotSupportedException>(() => CompiledDelegateFactory.Wrap(func));
         }
     }
 }

@@ -16,7 +16,7 @@ public static class CachingDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First(c => c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), customer);

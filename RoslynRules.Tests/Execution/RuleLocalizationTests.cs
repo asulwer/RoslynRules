@@ -113,7 +113,7 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            var parameters = new[] { new RuleParameter("x", typeof(int), 1) };
+            var parameters = new RuleParameter("x", typeof(int), 1);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             Action act = () => rule.DescriptionKey = "rule.test";
@@ -133,7 +133,7 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            var parameters = new[] { new RuleParameter("x", typeof(int), 25) };
+            var parameters = new RuleParameter("x", typeof(int), 25);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             var result = rule.Execute(parameters);
@@ -151,7 +151,7 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            var parameters = new[] { new RuleParameter("x", typeof(int), 25) };
+            var parameters = new RuleParameter("x", typeof(int), 25);
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             var result = rule.Execute(parameters);

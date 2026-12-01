@@ -64,7 +64,7 @@ public class DemoIntegrationTests
         var restored = JsonRuleLoader.DeserializeWorkflow(json);
 
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
-        restored.Compile(new[] { compileParam }, null, ReferenceProvider);
+        restored.Compile(compileParam, null, ReferenceProvider);
 
         var customer = new DemoTestCustomer { IsActive = true };
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), customer);
@@ -90,7 +90,7 @@ public class DemoIntegrationTests
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), new DemoTestCustomer { Age = 25 });
 
-        var rule = template.Instantiate(values, Compiler, new[] { compileParam }, Array.Empty<string>(), ReferenceProvider);
+        var rule = template.Instantiate(values, Compiler, compileParam, Array.Empty<string>(), ReferenceProvider);
         var result = rule.Execute(param);
 
         result.Success.Should().BeTrue();
@@ -111,7 +111,7 @@ public class DemoIntegrationTests
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), new DemoTestCustomer { Age = 18 });
 
-        var rule = template.Instantiate(values, Compiler, new[] { compileParam }, Array.Empty<string>(), ReferenceProvider);
+        var rule = template.Instantiate(values, Compiler, compileParam, Array.Empty<string>(), ReferenceProvider);
         var result = rule.Execute(param);
 
         result.Success.Should().BeFalse();
@@ -135,7 +135,7 @@ public class DemoIntegrationTests
 
         var customer = new DemoTestCustomer { Age = 25, IsActive = true, Tags = new List<string> { "tag1" } };
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
-        wf.Compile(new[] { compileParam }, null, ReferenceProvider);
+        wf.Compile(compileParam, null, ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), customer);
 
@@ -167,7 +167,7 @@ public class DemoIntegrationTests
 
         var customer = new DemoTestCustomer { Age = 25, IsActive = true, Tags = new List<string> { "tag1" } };
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
-        wf.Compile(new[] { compileParam }, null, ReferenceProvider);
+        wf.Compile(compileParam, null, ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), customer);
         var results = wf.Execute(param).ToArray();
@@ -181,53 +181,42 @@ public class DemoIntegrationTests
     [Fact]
     public void MultiParameter_TwoParams_ExecutesSuccessfully()
     {
+        // Multiple values are bundled into a single wrapper parameter.
         var rule = new Rule
         {
             Description = "Price check",
-            Expression = "price > 0 && quantity > 0",
+            Expression = "order.Price > 0 && order.Quantity > 0",
             IsActive = true
         };
 
-        var compileParams = new[]
-        {
-            new RuleParameter("price", typeof(decimal)),
-            new RuleParameter("quantity", typeof(int))
-        };
-        rule.Compile(Compiler, compileParams);
+        var compileParam = new RuleParameter("order", typeof(PurchaseRequest));
+        rule.Compile(Compiler, compileParam, null, ReferenceProvider);
 
-        var executeParams = new[]
-        {
-            new RuleParameter("price", typeof(decimal), 9.99m),
-            new RuleParameter("quantity", typeof(int), 5)
-        };
-        var result = rule.Execute(executeParams);
+        var executeParam = new RuleParameter("order", typeof(PurchaseRequest),
+            new PurchaseRequest { Price = 9.99m, Quantity = 5 });
+        var result = rule.Execute(executeParam);
 
         result.Success.Should().BeTrue();
     }
 
     [Fact]
-    public void MultiParameter_WrongCount_ThrowsArgumentException()
+    public void MultiParameter_WrongParameterName_ThrowsValidationException()
     {
         var rule = new Rule
         {
             Description = "Price check",
-            Expression = "price > 0 && quantity > 0",
+            Expression = "order.Price > 0 && order.Quantity > 0",
             IsActive = true
         };
 
-        var compileParams = new[]
-        {
-            new RuleParameter("price", typeof(decimal)),
-            new RuleParameter("quantity", typeof(int))
-        };
-        rule.Compile(Compiler, compileParams);
+        var compileParam = new RuleParameter("order", typeof(PurchaseRequest));
+        rule.Compile(Compiler, compileParam, null, ReferenceProvider);
 
-        var wrongCount = new[]
-        {
-            new RuleParameter("price", typeof(decimal), 5.00m)
-        };
+        // Executing with a parameter whose name does not match the compiled parameter must throw.
+        var wrongName = new RuleParameter("cart", typeof(PurchaseRequest),
+            new PurchaseRequest { Price = 5.00m, Quantity = 1 });
 
-        Action act = () => rule.Execute(wrongCount);
+        Action act = () => rule.Execute(wrongName);
         act.Should().Throw<RoslynRules.Exceptions.RuleValidationException>();
     }
 
@@ -251,5 +240,15 @@ public class DemoIntegrationTests
         public int Id { get; set; }
         public double Total { get; set; }
         public List<string> Items { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Wrapper model bundling several values into a single rule parameter,
+    /// replacing the former multi-parameter rule usage.
+    /// </summary>
+    public class PurchaseRequest
+    {
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
     }
 }

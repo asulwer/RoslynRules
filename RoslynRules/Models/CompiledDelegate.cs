@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace RoslynRules.Models
@@ -139,66 +138,6 @@ namespace RoslynRules.Models
     }
 
     /// <summary>
-    /// Multi-parameter compiled delegate that uses DynamicInvoke with an object array.
-    /// Slightly slower than the typed single-parameter wrappers, but supports any number of parameters.
-    /// </summary>
-    internal sealed class CompiledMultiParamDelegate : CompiledDelegate
-    {
-        private readonly Delegate _delegate;
-
-        public CompiledMultiParamDelegate(Delegate del) => _delegate = del;
-
-        public override object? Invoke(object? parameter)
-        {
-            // For multi-parameter delegates, parameter is expected to be a RuleParameter[]
-            if (parameter is RuleParameter[] paramArray)
-            {
-                var args = paramArray.Select(p => p.Value).ToArray();
-                return _delegate.DynamicInvoke(args);
-            }
-            
-            // Single parameter passed directly (fallback)
-            return _delegate.DynamicInvoke(parameter);
-        }
-    }
-
-    /// <summary>
-    /// Async multi-parameter compiled delegate that uses DynamicInvoke with an object array.
-    /// </summary>
-    internal sealed class CompiledAsyncMultiParamDelegate : CompiledDelegate
-    {
-        private readonly Delegate _delegate;
-
-        public CompiledAsyncMultiParamDelegate(Delegate del) => _delegate = del;
-
-        public override object? Invoke(object? parameter)
-        {
-            if (parameter is RuleParameter[] paramArray)
-            {
-                var args = paramArray.Select(p => p.Value).ToArray();
-                dynamic task = _delegate.DynamicInvoke(args)!;
-                return task.ConfigureAwait(false).GetAwaiter().GetResult();
-            }
-            
-            dynamic singleTask = _delegate.DynamicInvoke(parameter)!;
-            return singleTask.ConfigureAwait(false).GetAwaiter().GetResult();
-        }
-
-        public async Task<object?> InvokeAsync(object? parameter)
-        {
-            if (parameter is RuleParameter[] paramArray)
-            {
-                var args = paramArray.Select(p => p.Value).ToArray();
-                dynamic task = _delegate.DynamicInvoke(args)!;
-                return await task;
-            }
-            
-            dynamic singleTask = _delegate.DynamicInvoke(parameter)!;
-            return await singleTask;
-        }
-    }
-
-    /// <summary>
     /// Factory that creates the appropriate CompiledDelegate wrapper from a raw Delegate.
     /// Supports single and multiple input parameters.
     /// Automatically detects async delegates (returning Task or Task<T>) and wraps accordingly.
@@ -221,16 +160,11 @@ namespace RoslynRules.Models
             var parameters = invoke.GetParameters();
             var returnType = invoke.ReturnType;
 
-            // Multi-parameter delegates use the slower DynamicInvoke path
-            if (parameters.Length > 1)
-            {
-                if (returnType == typeof(Task) || 
-                    (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>)))
-                {
-                    return new CompiledAsyncMultiParamDelegate(del);
-                }
-                return new CompiledMultiParamDelegate(del);
-            }
+            // A rule takes exactly one parameter; wrap multiple values in a struct/class.
+            if (parameters.Length != 1)
+                throw new NotSupportedException(
+                    $"Rules take exactly one parameter, but the compiled delegate has {parameters.Length}. " +
+                    "Wrap multiple values in a struct or class and pass that single object.");
 
             var paramType = parameters[0].ParameterType;
 

@@ -19,7 +19,7 @@ public static class ChildRulesDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        parent.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        parent.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var premium = DemoRunner.Customers.First(c => c.IsVip && c.Orders.Count > 0 && c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), premium);

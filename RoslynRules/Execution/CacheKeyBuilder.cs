@@ -35,18 +35,15 @@ namespace RoslynRules.Execution
         /// Creates a cache key from the rule ID and parameter values.
         /// Uses a fast non-cryptographic hash for performance.
         /// </summary>
-        public static string Build(Guid ruleId, RuleParameter[] parameters)
+        public static string Build(Guid ruleId, RuleParameter parameter)
         {
             var sb = new StringBuilder(ruleId.ToString("N"));
             sb.Append(':');
 
-            foreach (var param in parameters)
-            {
-                sb.Append(param.Name);
-                sb.Append('=');
-                AppendValue(sb, param.Value, 0);
-                sb.Append('|');
-            }
+            sb.Append(parameter.Name);
+            sb.Append('=');
+            AppendValue(sb, parameter.Value, 0);
+            sb.Append('|');
 
             return sb.ToString();
         }

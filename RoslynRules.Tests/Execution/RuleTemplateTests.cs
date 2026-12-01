@@ -11,15 +11,12 @@ namespace RoslynRules.Tests.Execution
     public class RuleTemplateTests
     {
         private readonly global::RoslynRules.Compiler.ExpressionCompiler _compiler;
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
 
         public RuleTemplateTests()
         {
             _compiler = new ExpressionCompiler();
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 30, Name = "Alice" })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 30, Name = "Alice" });
         }
 
         [Fact]

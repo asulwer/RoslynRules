@@ -21,7 +21,7 @@ public static class ExpandoObjectDemo
         };
 
         var compileParam = new RuleParameter("data", typeof(Dictionary<string, object>));
-        rule.Compile(DemoRunner.Compiler, new[] { compileParam }, null, DemoRunner.ReferenceProvider);
+        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("data", typeof(Dictionary<string, object>), data);
         var result = rule.Execute(param);

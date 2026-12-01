@@ -38,13 +38,13 @@ namespace RoslynRules.Templates
         /// </summary>
         /// <param name="values">Dictionary of placeholder names to their substituted values.</param>
         /// <param name="compiler">Expression compiler for compiling the resulting rule.</param>
-        /// <param name="parameters">Runtime parameters for rule compilation.</param>
+        /// <param name="parameter">Runtime parameter for rule compilation. A rule takes exactly one parameter.</param>
         /// <param name="assemblies">Additional assembly references for compilation.</param>
         /// <returns>A compiled Rule ready for execution.</returns>
         public Rule Instantiate(
             Dictionary<string, object> values,
             ExpressionCompiler compiler,
-            RuleParameter[] parameters,
+            RuleParameter parameter,
             string[] assemblies,
             Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
@@ -78,7 +78,7 @@ namespace RoslynRules.Templates
                 IsActive = true
             };
 
-            rule.Compile(compiler, parameters, assemblies, referenceProvider);
+            rule.Compile(compiler, parameter, assemblies, referenceProvider);
             return rule;
         }
 

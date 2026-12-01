@@ -11,16 +11,13 @@ namespace RoslynRules.Tests.Execution
     /// </summary>
     public class RuleEdgeCaseTests
     {
-        private readonly RuleParameter[] _parameters;
+        private readonly RuleParameter _parameters;
         private readonly string[] _namespaces;
         private readonly ExpressionCompiler _compiler;
 
         public RuleEdgeCaseTests()
         {
-            _parameters = new[]
-            {
-                new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice", IsAdult = false })
-            };
+            _parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice", IsAdult = false });
             _namespaces = new[] { "RoslynRules.Tests", "System" };
             _compiler = TestCompiler.Instance;
         }
@@ -42,7 +39,7 @@ namespace RoslynRules.Tests.Execution
 
             result.Success.Should().BeTrue();
             result.Value.Should().BeNull(); // Actions return null, not the assignment result
-            var customer = (TestCustomer)_parameters[0].Value!;
+            var customer = (TestCustomer)_parameters.Value!;
             customer.IsAdult.Should().BeTrue();
         }
 
@@ -100,23 +97,20 @@ namespace RoslynRules.Tests.Execution
         [Fact]
         public void Compile_MultipleParameters_CompilesSuccessfully()
         {
-            var parameters = new[]
-            {
-                new RuleParameter("a", typeof(int), 1),
-                new RuleParameter("b", typeof(int), 2)
-            };
+            // Multiple values are bundled into a single wrapper parameter.
+            var parameters = new RuleParameter("p", typeof(IntPair), new IntPair { A = 1, B = 2 });
 
             var rule = new Rule
             {
                 Description = "Multi-param",
-                Expression = "a > 0 && b > 0",
+                Expression = "p.A > 0 && p.B > 0",
                 IsActive = true
             };
 
-            
+
             // Act - should compile and execute successfully
             rule.Compile(_compiler, parameters, _namespaces);
-            
+
             // Assert - rule should be executable (no exception = compiled successfully)
             var result = rule.Execute(parameters);
             result.Success.Should().BeTrue();
@@ -125,21 +119,17 @@ namespace RoslynRules.Tests.Execution
         [Fact]
         public void Execute_MultipleParameters_DifferentTypes()
         {
-            var parameters = new[]
-            {
-                new RuleParameter("name", typeof(string), "Alice"),
-                new RuleParameter("age", typeof(int), 25)
-            };
+            var parameters = new RuleParameter("p", typeof(NameAge), new NameAge { Name = "Alice", Age = 25 });
 
             var rule = new Rule
             {
                 Description = "Multi-param types",
-                Expression = "name.Length > 0 && age >= 18",
+                Expression = "p.Name.Length > 0 && p.Age >= 18",
                 IsActive = true
             };
 
             rule.Compile(_compiler, parameters, _namespaces);
-            
+
             var result = rule.Execute(parameters);
             result.Success.Should().BeTrue();
         }
@@ -147,28 +137,20 @@ namespace RoslynRules.Tests.Execution
         [Fact]
         public void Execute_MultipleParameters_FailsWhenExpressionFalse()
         {
-            var parameters = new[]
-            {
-                new RuleParameter("x", typeof(int), 5),
-                new RuleParameter("y", typeof(int), 3)
-            };
+            var parameters = new RuleParameter("p", typeof(IntPair), new IntPair { A = 5, B = 3 });
 
             var rule = new Rule
             {
                 Description = "Multi-param false",
-                Expression = "x > y",
+                Expression = "p.A > p.B",
                 IsActive = true
             };
 
             rule.Compile(_compiler, parameters, _namespaces);
-            
-            // Should fail when x <= y
-            var failParams = new[]
-            {
-                new RuleParameter("x", typeof(int), 1),
-                new RuleParameter("y", typeof(int), 10)
-            };
-            
+
+            // Should fail when A <= B
+            var failParams = new RuleParameter("p", typeof(IntPair), new IntPair { A = 1, B = 10 });
+
             var result = rule.Execute(failParams);
             result.Success.Should().BeFalse();
         }
@@ -190,7 +172,7 @@ namespace RoslynRules.Tests.Execution
             var result = rule.Execute(_parameters);
 
             result.Success.Should().BeTrue();
-            var customer = (TestCustomer)_parameters[0].Value!;
+            var customer = (TestCustomer)_parameters.Value!;
             customer.IsAdult.Should().BeTrue();
         }
 
@@ -211,7 +193,7 @@ namespace RoslynRules.Tests.Execution
             var result = rule.Execute(_parameters);
 
             result.Success.Should().BeFalse();
-            var customer = (TestCustomer)_parameters[0].Value!;
+            var customer = (TestCustomer)_parameters.Value!;
             customer.IsAdult.Should().BeFalse(); // Action not executed
         }
 
@@ -310,7 +292,7 @@ namespace RoslynRules.Tests.Execution
         public void Execute_RuntimeNullReference_ReturnsFailureWithException()
         {
             var customer = new TestCustomer { Age = 25, Name = null! };
-            var parameters = new[] { new RuleParameter("customer", typeof(TestCustomer), customer) };
+            var parameters = new RuleParameter("customer", typeof(TestCustomer), customer);
 
             var rule = new Rule
             {

@@ -12,15 +12,9 @@ namespace RoslynRules.Tests.Execution
     /// </summary>
     public class RuleTimeoutTests
     {
-        private readonly RuleParameter[] _compileParams = new[]
-        {
-            new RuleParameter("x", typeof(int))
-        };
+        private readonly RuleParameter _compileParams = new RuleParameter("x", typeof(int));
 
-        private readonly RuleParameter[] _executeParams = new[]
-        {
-            new RuleParameter("x", typeof(int), 1)
-        };
+        private readonly RuleParameter _executeParams = new RuleParameter("x", typeof(int), 1);
 
         [Fact]
         public void Rule_WithoutTimeout_Completes_Successfully()
