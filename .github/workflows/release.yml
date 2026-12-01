@@ -50,12 +50,22 @@ jobs:
       - name: Pack RoslynRules.SourceGenerator
         run: dotnet pack './RoslynRules.SourceGenerator/RoslynRules.SourceGenerator.csproj' --configuration Release --no-build --output ./nuget_packages
 
+      # Trusted Publishing (OIDC) — no long-lived API key. Requires a trusted-publishing
+      # policy on NuGet.org for this repo/workflow and the NUGET_USER secret set to the
+      # NuGet.org account username (profile name, not email).
+      # See https://learn.microsoft.com/nuget/nuget-org/trusted-publishing.
+      - name: NuGet login (Trusted Publishing)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Publish NuGet packages to NuGet.org
-        continue-on-error: true
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
-          dotnet nuget push ./nuget_packages/*.nupkg -k $NUGET_API_KEY -s https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push ./nuget_packages/*.nupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
