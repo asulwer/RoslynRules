@@ -246,7 +246,7 @@ var results = workflow.Execute(new RuleParameter("user", typeof(User), currentUs
 ```
 
 **Key points:**
-- `DependsOnRuleId` ensures execution order
+- `DependsOnRuleId` ensures execution order, and skips the dependent if its dependency does not succeed
 - Upstream rules pass data downstream by mutating the shared parameter object in their `Action`; downstream rules read the mutated properties
 - The host-side `RuleContext.GetValue<T>(ruleId)` API can inspect results from C# code, but is not available inside expression strings
 - Cyclic dependencies throw `CircularReferenceException` on `Validate()`

@@ -56,38 +56,93 @@ namespace RoslynRules.Tests.Execution
             results[1].RuleDescription.Should().Be("RuleB");
         }
 
-        [Fact]
-        public void Execute_DependencyFails_DependentStillExecutes()
+        public enum Mode { Sequential, Parallel, Async, ParallelAsync, Buffered }
+
+        private static async Task<Dictionary<string, RuleResult>> Run(Workflow workflow, RuleParameter parameter, Mode mode)
         {
-            var ruleA = new Rule
+            var results = new List<RuleResult>();
+            switch (mode)
             {
-                Description = "RuleA",
-                Expression = "customer.Age >= 100", // Fails
-                IsActive = true
-            };
+                case Mode.Sequential: results.AddRange(workflow.Execute(parameter)); break;
+                case Mode.Parallel: results.AddRange(workflow.ExecuteParallel(parameter)); break;
+                case Mode.Async: await foreach (var r in workflow.ExecuteAsync(parameter)) results.Add(r); break;
+                case Mode.ParallelAsync: results.AddRange(await workflow.ExecuteParallelAsync(parameter)); break;
+                case Mode.Buffered: await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter)) results.AddRange(chunk); break;
+            }
+            return results.ToDictionary(r => r.RuleDescription);
+        }
 
-            var ruleB = new Rule
-            {
-                Description = "RuleB",
-                DependsOnRuleId = ruleA.Id,
-                Expression = "customer.Age >= 18", // Passes
-                IsActive = true
-            };
+        [Theory]
+        [InlineData(Mode.Sequential)]
+        [InlineData(Mode.Parallel)]
+        [InlineData(Mode.Async)]
+        [InlineData(Mode.ParallelAsync)]
+        [InlineData(Mode.Buffered)]
+        public async Task DependencyFails_WholeChainIsSkipped_OthersStillRun(Mode mode)
+        {
+            var customer = new TestCustomer { Age = 25, Name = "Alice" };
+            var parameter = new RuleParameter("customer", typeof(TestCustomer), customer);
+            var a = new Rule { Description = "A", Expression = "customer.Age >= 100" };
+            var b = new Rule { Description = "B", Expression = "true", Action = "customer.Name = \"changed\"", DependsOnRuleId = a.Id };
+            var c = new Rule { Description = "C", Expression = "true", DependsOnRuleId = b.Id };
+            var other = new Rule { Description = "Other", Expression = "true" };
+            var workflow = new Workflow { Rules = { c, b, a, other } };
+            workflow.Compile(parameter);
 
-            var workflow = new Workflow
-            {
-                Description = "Dependency fail test",
-                Rules = new List<Rule> { ruleA, ruleB }
-            };
+            var events = 0;
+            b.OnRuleExecuting += (_, _) => events++;
+            b.OnRuleExecuted += (_, _) => events++;
 
-            workflow.Validate();
+            var results = await Run(workflow, parameter, mode);
+
+            results.Should().HaveCount(4);
+            results["A"].Success.Should().BeFalse();
+            results["A"].SkippedByRuleId.Should().BeNull("A was evaluated and failed");
+            results["B"].Success.Should().BeFalse();
+            results["B"].SkippedByRuleId.Should().Be(a.Id);
+            results["B"].Exception.Should().BeNull();
+            results["C"].Success.Should().BeFalse();
+            results["C"].SkippedByRuleId.Should().Be(b.Id);
+            results["Other"].Success.Should().BeTrue();
+
+            customer.Name.Should().Be("Alice", "a skipped rule must not run its action");
+            events.Should().Be(0);
+            b.Metrics.EvalCount.Should().Be(0);
+        }
+
+        [Fact]
+        public void RuleContext_GetResult_RuleNotRun_ReturnsNull()
+        {
+            new RuleContext().GetResult(Guid.NewGuid()).HasValue.Should().BeFalse();
+        }
+
+        [Fact]
+        public void DependencyThrows_DependentIsSkipped()
+        {
+            var a = new Rule { Description = "A", Expression = "1 / (customer.Age - 25) == 1" };
+            var b = new Rule { Description = "B", Expression = "true", DependsOnRuleId = a.Id };
+            var workflow = new Workflow { Rules = { a, b } };
             workflow.Compile(_parameters);
 
             var results = workflow.Execute(_parameters).ToList();
 
-            results.Should().HaveCount(2);
-            results[0].Success.Should().BeFalse();
-            results[1].Success.Should().BeTrue();
+            results[0].Exception.Should().BeOfType<DivideByZeroException>();
+            results[1].SkippedByRuleId.Should().Be(a.Id);
+        }
+
+        [Fact]
+        public void DependencyCancelled_DependentStillRuns()
+        {
+            var a = new Rule { Description = "A", Expression = "false" };
+            var b = new Rule { Description = "B", Expression = "true", DependsOnRuleId = a.Id };
+            var workflow = new Workflow { Rules = { a, b } };
+            workflow.Compile(_parameters);
+            a.OnRuleExecuting += (_, args) => args.Cancel = true;
+
+            var results = workflow.Execute(_parameters).ToList();
+
+            results.Should().OnlyContain(r => r.Success && r.SkippedByRuleId == null,
+                "cancelling a rule reports success, so its dependents are not blocked");
         }
 
         // ==================== Circular Dependency Detection ====================

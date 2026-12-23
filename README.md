@@ -199,7 +199,7 @@ Most rules engines parse expressions into trees and walk them every execution. R
 The `ExpressionCompiler` caches delegates in a `ConcurrentDictionary`. Compile a rule, and you get back the same delegate on subsequent calls. No recompilation, no assembly bloat.
 
 **Rules can depend on each other.**
-Use `DependsOnRuleId` to build pipelines where a dependent rule runs after its dependency. The dependency's `Action` mutates the shared parameter, and the dependent rule reads that value. Dependencies are validated at compile time (no missing references) and resolved with topological sorting.
+Use `DependsOnRuleId` to build pipelines where a dependent rule runs after its dependency, and is skipped if that dependency fails. The dependency's `Action` mutates the shared parameter, and the dependent rule reads that value. Dependencies are validated at compile time (no missing references) and resolved with topological sorting.
 
 ```csharp
 var validate = new Rule

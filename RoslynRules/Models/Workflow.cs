@@ -417,7 +417,8 @@ namespace RoslynRules.Models
 
         /// <summary>
         /// Executes all active rules sequentially in dependency order, yielding a RuleResult for each.
-        /// Does not short-circuit; every active rule is evaluated.
+        /// Does not short-circuit; every active rule yields a result, but a rule whose dependency
+        /// did not succeed is skipped rather than evaluated.
         /// Rules with DependsOnRuleId execute after their dependencies.
         /// Use this when rules are simple and overhead of parallelism isn&apos;t worth it.
         /// </summary>

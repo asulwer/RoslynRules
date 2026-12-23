@@ -57,6 +57,13 @@ namespace RoslynRules.Models
         public IReadOnlyList<RuleResult> ChildResults { get; }
 
         /// <summary>
+        /// When the rule was skipped because the rule it depends on did not succeed, the Id of
+        /// that dependency; otherwise null. A skipped rule reports Success=false because it was
+        /// never evaluated.
+        /// </summary>
+        public Guid? SkippedByRuleId { get; }
+
+        /// <summary>
         /// Initializes a new rule result with full details.
         /// </summary>
         public RuleResult(
@@ -66,7 +73,8 @@ namespace RoslynRules.Models
             bool IsActive = true,
             object? Value = null,
             Exception? Exception = null,
-            IReadOnlyList<RuleResult>? ChildResults = null)
+            IReadOnlyList<RuleResult>? ChildResults = null,
+            Guid? SkippedByRuleId = null)
         {
             this.Success = Success;
             this.RuleId = RuleId;
@@ -75,6 +83,7 @@ namespace RoslynRules.Models
             this.Value = Value;
             this.Exception = Exception;
             this.ChildResults = ChildResults ?? Array.Empty<RuleResult>();
+            this.SkippedByRuleId = SkippedByRuleId;
         }
 
         /// <summary>

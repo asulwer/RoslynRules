@@ -289,7 +289,8 @@ namespace RoslynRules.Models
         /// <summary>
         /// Foreign key referencing another rule that this rule depends on.
         /// When set, the dependency rule's result is made available during execution.
-        /// The dependent rule executes after its dependency.
+        /// The dependent rule executes after its dependency, and is skipped (Success=false with
+        /// <see cref="RuleResult.SkippedByRuleId"/> set) if the dependency does not succeed.
         /// </summary>
         public Guid? DependsOnRuleId
         {

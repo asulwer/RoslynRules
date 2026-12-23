@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   Also affected: `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`, `RuleTemplate.Instantiate`, and the instance `Rule.ValidateSemantics(compiler, …)` overload now take a single `RuleParameter`. `RuleExecutingEventArgs.Parameters` (array) is renamed to `Parameter` (single). The static `Rule.ValidateSemantics(string, …)` overloads are unchanged (already single-parameter).
 
+- **A rule is now skipped when the rule it depends on does not succeed.** Previously `DependsOnRuleId` only controlled order and the dependent always ran. A skipped rule still yields a result, with `Success = false` and the new `RuleResult.SkippedByRuleId` naming the dependency, and its own dependents are skipped in turn. Its action does not run, no lifecycle events fire, and no metrics are recorded. Applies to every `Workflow.Execute*` method. If a rule must run whatever happens to an earlier rule, remove `DependsOnRuleId` and use `Priority` to order them (this does not guarantee order in the parallel methods).
+
 ### Changed
 
 - Target framework moved to `net10.0` only; dropped `net8.0` and `net9.0` multi-targeting across all projects
@@ -42,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `RuleContext.GetResult` returned an empty failed result instead of `null` for a rule that has not run
 - `CompiledWorkflow.Compile` (and `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`) no longer throws when the workflow contains an inactive rule
 - Skipping a rule via `RuleExecutingEventArgs.Cancel` no longer caches the skip as a passing result when `CacheDuration` is set
 - `OnRuleExecuted` now fires when a rule throws or times out, with `Exception` set and `Result.Success` false, as documented. Handlers that assumed they only saw completed rules should check `args.Exception`
