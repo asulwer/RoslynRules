@@ -2,28 +2,40 @@ using RoslynRules.Abstractions;
 using RoslynRules.Aot;
 using RoslynRules.Compiler;
 using RoslynRules.Exceptions;
+using RoslynRules.Execution;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using RoslynRules.Execution;
 
 namespace RoslynRules.Models
 {
     /// <summary>
     /// A workflow is a container for a collection of rules that are evaluated together.
-    /// Owns an ExpressionCompiler used to compile all contained rules.
-    /// Supports both sequential and parallel execution of independent rules.
+    /// Rules only run inside a workflow, which compiles them when needed. The workflow and its rules can be
+    /// edited at any time, also while it is running: the next run compiles what is new or changed, and runs
+    /// in progress finish with the rules they started with.
+    /// Supports both sequential and parallel execution of independent rules, or running one rule by its id.
     /// Supports both synchronous and asynchronous expressions.
     /// Supports rule action chaining via DependsOnRuleId for data-flow dependencies.
     /// </summary>
     public class Workflow : IRuleEngine
     {
-        private ExpressionCompiler _compiler = new ExpressionCompiler();
-        private List<Rule> _rules = new List<Rule>();
-        private bool _isCompiled;
+        private readonly RuleList _rules;
+
+        // Goes up with every change to a rule that affects how it runs.
+        private long _revision;
+
+        // The version that runs. Out of date when its revision is not the current one.
+        private volatile WorkflowPlan? _plan;
+
+        // Guards compiling, so that threads that need the same new version compile it only once.
+        private readonly object _planLock = new();
+        private CompileSettings _settings = new();
+        private ExpressionCompiler? _compiler;
+
         private volatile Profiling.ProfilerSession? _profiler;
 
         /// <summary>
@@ -31,6 +43,7 @@ namespace RoslynRules.Models
         /// </summary>
         public Workflow()
         {
+            _rules = new RuleList(this);
         }
 
         /// <summary>
@@ -50,12 +63,7 @@ namespace RoslynRules.Models
         public RuleVersion Version
         {
             get => _version;
-            set
-            {
-                if (_isCompiled)
-                    throw new InvalidOperationException("Workflow.Version cannot be modified after compilation.");
-                _version = value;
-            }
+            set => _version = value;
         }
         private RuleVersion _version = new(1, 0, 0);
 
@@ -70,12 +78,7 @@ namespace RoslynRules.Models
         public DateTime ModifiedAt
         {
             get => _modifiedAt;
-            set
-            {
-                if (_isCompiled)
-                    throw new InvalidOperationException("Workflow.ModifiedAt cannot be modified after compilation.");
-                _modifiedAt = value;
-            }
+            set => _modifiedAt = value;
         }
         private DateTime _modifiedAt = DateTime.UtcNow;
 
@@ -91,17 +94,16 @@ namespace RoslynRules.Models
 
         /// <summary>
         /// Top-level rules in this workflow. Child rules are nested inside their parents.
-        /// Returns IReadOnlyList after compilation to enforce immutability.
+        /// Adding a rule sets its <see cref="Rule.Workflow"/>. A rule can only be in one workflow.
         /// </summary>
-        /// <exception cref="InvalidOperationException">Thrown when setting Rules after compilation.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when adding a rule that is already in a workflow or is a child of another rule.</exception>
         public IList<Rule> Rules
         {
-            get => _isCompiled ? _rules.AsReadOnly() : _rules;
+            get => _rules;
             set
             {
-                if (_isCompiled)
-                    throw new InvalidOperationException("Workflow.Rules cannot be modified after compilation.");
-                _rules = value is List<Rule> list ? list : value?.ToList() ?? new List<Rule>();
+                if (!ReferenceEquals(value, _rules))
+                    _rules.ReplaceWith(value);
             }
         }
 
@@ -146,8 +148,6 @@ namespace RoslynRules.Models
         /// </summary>
         public void BumpMajorVersion(string? modifiedBy = null)
         {
-            if (_isCompiled)
-                throw new InvalidOperationException("Workflow version cannot be modified after compilation.");
             _version = _version.IncrementMajor();
             _modifiedAt = DateTime.UtcNow;
             ModifiedBy = modifiedBy;
@@ -159,8 +159,6 @@ namespace RoslynRules.Models
         /// </summary>
         public void BumpMinorVersion(string? modifiedBy = null)
         {
-            if (_isCompiled)
-                throw new InvalidOperationException("Workflow version cannot be modified after compilation.");
             _version = _version.IncrementMinor();
             _modifiedAt = DateTime.UtcNow;
             ModifiedBy = modifiedBy;
@@ -172,8 +170,6 @@ namespace RoslynRules.Models
         /// </summary>
         public void BumpPatchVersion(string? modifiedBy = null)
         {
-            if (_isCompiled)
-                throw new InvalidOperationException("Workflow version cannot be modified after compilation.");
             _version = _version.IncrementPatch();
             _modifiedAt = DateTime.UtcNow;
             ModifiedBy = modifiedBy;
@@ -181,7 +177,7 @@ namespace RoslynRules.Models
 
         /// <summary>
         /// Validates the entire workflow and all contained rules.
-        /// Checks workflow consistency and delegates to each rule&apos;s Validate method.
+        /// Checks workflow consistency and delegates to each rule's Validate method.
         /// Also validates that dependency chains (DependsOnRuleId) contain no cycles.
         /// Call before Compile to catch errors early.
         /// </summary>
@@ -227,7 +223,7 @@ namespace RoslynRules.Models
             if (activeRules.Count == 0)
             {
                 errors.Add(new ValidationError(
-                    $"Workflow &apos;{Description}&apos; (Id: {Id}) has no active rules.",
+                    $"Workflow '{Description}' (Id: {Id}) has no active rules.",
                     ValidationErrorType.NoActiveRules, Id, Description));
                 return errors.ToArray();
             }
@@ -239,8 +235,8 @@ namespace RoslynRules.Models
                 errors.AddRange(rule.ValidateAll(availableIds));
             }
 
-            // 3. Detect duplicate rule IDs within this workflow.
-            var ids = activeRules.Select(r => r.Id).ToList();
+            // 3. Detect duplicate rule IDs. Rules are run by id, so child and inactive rules count too.
+            var ids = AllRules(_rules.Items).Select(r => r.Id);
             var duplicates = ids.GroupBy(id => id).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
             if (duplicates.Any())
             {
@@ -307,7 +303,7 @@ namespace RoslynRules.Models
             // Check for cycle first
             if (recursionStack.Contains(rule.Id))
             {
-                throw new CircularReferenceException(rule.Id, $"Dependency chain on rule &apos;{rule.Description}&apos;");
+                throw new CircularReferenceException(rule.Id, $"Dependency chain on rule '{rule.Description}'");
             }
 
             // Already fully processed
@@ -322,7 +318,7 @@ namespace RoslynRules.Models
                 if (!lookup.ContainsKey(depId))
                 {
                     throw new RuleValidationException(
-                        $"Rule &apos;{rule.Description}&apos; (Id: {rule.Id}) depends on rule {depId} which does not exist or is inactive.");
+                        $"Rule '{rule.Description}' (Id: {rule.Id}) depends on rule {depId} which does not exist or is inactive.");
                 }
 
                 var depRule = lookup[depId];
@@ -332,45 +328,104 @@ namespace RoslynRules.Models
             recursionStack.Remove(rule.Id);
         }
 
+        private static IEnumerable<Rule> AllRules(Rule[] rules) =>
+            rules.SelectMany(r => AllRules(r.ChildList.Items).Prepend(r));
+
         // ==================== COMPILATION ====================
 
         /// <summary>
-        /// Compiles all active rules in this workflow using the shared ExpressionCompiler.
-        /// After compilation, rule properties become immutable.
-        /// Call once after workflow creation or when rules change.
+        /// Prepares all active rules, so that the next run can start right away. Calling this is optional:
+        /// a run compiles what is new or changed. Call it to find mistakes early, or when rules need more
+        /// than the defaults. The settings are kept for rules that are edited later, until the next call.
         /// </summary>
-        /// <param name="parameters">Parameter definitions used for compilation.</param>
+        /// <param name="parameter">Name and type of the parameter that every rule in this workflow uses.</param>
         /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
-        public void Compile(RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+        /// <param name="referenceProvider">The assemblies rules can use. Rules are only recognized by a shared
+        /// <paramref name="compiler"/> when this is the same instance.</param>
+        /// <param name="ruleProvider">Build-time code to use instead of compiling. Rules it has no code for, or
+        /// whose text has changed since the build, are compiled.</param>
+        /// <param name="compiler">Compiler to use instead of the workflow's own. Share one between workflows, so
+        /// that a rule they have in common is compiled once. The workflow never clears or unloads it.</param>
+        /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile. No rule runs
+        /// until that is fixed. Rules that are switched off are not compiled.</exception>
+        /// <exception cref="DuplicateRuleIdException">Thrown when two rules have the same id.</exception>
+        /// <exception cref="CircularReferenceException">Thrown when rules depend on each other in a circle.</exception>
+        public void Compile(
+            RuleParameter parameter,
+            string[]? additionalNamespaces = null,
+            AssemblyReferenceProvider? referenceProvider = null,
+            ICompiledRuleProvider? ruleProvider = null,
+            ExpressionCompiler? compiler = null)
         {
-            AotCompatibility.ThrowIfAot(nameof(Compile));
-            foreach (var rule in _rules.Where(r => r.IsActive))
+            ArgumentNullException.ThrowIfNull(parameter);
+            if (ruleProvider is null)
+                AotCompatibility.ThrowIfAot(nameof(Compile));
+
+            lock (_planLock)
             {
-                rule.Compile(_compiler, parameter, additionalNamespaces, referenceProvider);
+                _settings = new CompileSettings(Schema(parameter), additionalNamespaces, referenceProvider, ruleProvider, compiler);
+                MarkChanged();
+                _plan = CreatePlan(_settings);
             }
-            _isCompiled = true;
         }
 
         /// <summary>
-        /// Binds pre-compiled delegates for every active rule from a build-time, source-generated
-        /// <see cref="ICompiledRuleProvider"/> instead of compiling via Roslyn. This is the
-        /// Native-AOT execution path and is safe to call when dynamic code generation is unavailable:
-        /// no reflection, no assembly loading. Call once before execution in place of
-        /// <see cref="Compile"/>.
+        /// Uses pre-compiled delegates from a build-time, source-generated <see cref="ICompiledRuleProvider"/>.
+        /// This is the Native AOT way to prepare a workflow: no reflection, no assembly loading.
+        /// Where compiling is possible, rules without matching build-time code are compiled on the next run.
         /// </summary>
         /// <param name="provider">Supplies compiled bindings keyed by rule id.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="provider"/> is null.</exception>
+        /// <exception cref="AotCompatibilityException">Thrown under Native AOT when an active rule has no
+        /// build-time code, or its text has changed since the build.</exception>
         public void BindCompiled(ICompiledRuleProvider provider)
         {
-            if (provider is null)
-                throw new ArgumentNullException(nameof(provider));
+            ArgumentNullException.ThrowIfNull(provider);
 
-            foreach (var rule in _rules.Where(r => r.IsActive))
+            lock (_planLock)
             {
-                rule.BindCompiled(provider);
+                _settings = _settings with { Provider = provider };
+                MarkChanged();
+                _plan = CreatePlan(_settings);
             }
-            _isCompiled = true;
         }
+
+        /// <summary>Called when something changed that affects how the rules run.</summary>
+        internal void MarkChanged() => Interlocked.Increment(ref _revision);
+
+        /// <summary>
+        /// Returns the version to run, after compiling what is new or changed.
+        /// </summary>
+        private WorkflowPlan GetPlan(RuleParameter parameter)
+        {
+            if (_plan is { } plan && plan.Revision == Volatile.Read(ref _revision))
+                return plan;
+
+            ArgumentNullException.ThrowIfNull(parameter);
+            lock (_planLock)
+            {
+                if (_plan is { } current && current.Revision == Volatile.Read(ref _revision))
+                    return current;
+
+                // Without a call to Compile, the first run that succeeds decides the parameter.
+                var settings = _settings.Parameter is null ? _settings with { Parameter = Schema(parameter) } : _settings;
+                _plan = CreatePlan(settings);
+                _settings = settings;
+                return _plan;
+            }
+        }
+
+        // The previous version stays in place when this throws, but it no longer runs: it is out of date.
+        private WorkflowPlan CreatePlan(CompileSettings settings)
+        {
+            // Read before the rules, so that a change made in the meantime leads to another new version.
+            var revision = Volatile.Read(ref _revision);
+            return WorkflowPlan.Create(_rules.Items, revision, settings, _plan,
+                () => settings.Compiler ?? (_compiler ??= new ExpressionCompiler()));
+        }
+
+        // Does not hold on to the value of a run.
+        private static RuleParameter Schema(RuleParameter parameter) => new(parameter.Name, parameter.Type);
 
         // ==================== PROFILING ====================
 
@@ -380,47 +435,76 @@ namespace RoslynRules.Models
         internal void DetachProfiler(Profiling.ProfilerSession session)
             => Interlocked.CompareExchange(ref _profiler, null, session);
 
-        // ==================== DEPENDENCY MANAGEMENT ====================
+        // ==================== RUNNING ONE RULE ====================
 
         /// <summary>
-        /// Builds a topologically sorted list of rules respecting both Priority and DependsOnRuleId.
-        /// Rules with dependencies execute after their dependencies.
-        /// Within the same dependency level, higher Priority executes first.
-        /// Delegates to GraphAlgorithms.TopologicalSort for the core algorithm.
+        /// Runs one rule and its child rules. No other rules run, except the rule it depends on, which runs
+        /// first; if that does not succeed, the requested rule is skipped as in a full run.
+        /// Child rules can be run too, without checking their parent.
         /// </summary>
-        /// <returns>Rules in execution order.</returns>
-        private List<Rule> GetExecutionOrder()
+        /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
+        /// <param name="parameter">Runtime parameter value passed to the rule.</param>
+        /// <returns>The result of the requested rule. When the rule, a parent of it or the whole workflow is
+        /// switched off, nothing runs and both Success and IsActive are false.</returns>
+        /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
+        /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
+        public RuleResult Execute(Guid ruleId, RuleParameter parameter)
         {
-            var activeRules = Rules.Where(r => r.IsActive).ToList();
+            if (!IsActive)
+                return CompiledRule.SkipInactive(FindRule(ruleId));
 
-            // Stable comparer: higher priority first, then preserve original list order
-            var indexMap = activeRules.Select((r, i) => new { r.Id, Index = i }).ToDictionary(x => x.Id, x => x.Index);
-            var priorityComparer = Comparer<Rule>.Create((a, b) =>
+            var rule = FindRule(ruleId, parameter);
+            if (!rule.IsActive)
+                return rule.SkipInactive();
+
+            var context = CreateContext(rule);
+            foreach (var dependency in rule.RunFirst)
+                dependency.Execute(context, parameter);
+            return rule.Execute(context, parameter);
+        }
+
+        /// <summary>
+        /// Runs one rule and its child rules asynchronously, properly awaiting async code.
+        /// Otherwise the same as <see cref="Execute(Guid, RuleParameter)"/>.
+        /// </summary>
+        /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
+        /// <param name="parameter">Runtime parameter value passed to the rule.</param>
+        /// <param name="cancellationToken">Checked before each rule starts.</param>
+        /// <returns>The result of the requested rule. When the rule, a parent of it or the whole workflow is
+        /// switched off, nothing runs and both Success and IsActive are false.</returns>
+        /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
+        /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
+        public async Task<RuleResult> ExecuteAsync(Guid ruleId, RuleParameter parameter, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsActive)
+                return CompiledRule.SkipInactive(FindRule(ruleId));
+
+            var rule = FindRule(ruleId, parameter);
+            if (!rule.IsActive)
+                return rule.SkipInactive();
+
+            var context = CreateContext(rule);
+            foreach (var dependency in rule.RunFirst)
             {
-                var priorityCompare = b.Priority.CompareTo(a.Priority);
-                if (priorityCompare != 0) return priorityCompare;
-                // Stable sort: preserve original list order for equal priorities
-                return indexMap[a.Id].CompareTo(indexMap[b.Id]);
-            });
-
-            return GraphAlgorithms.TopologicalSort(
-                activeRules,
-                r => r.Id,
-                r => r.DependsOnRuleId,
-                priorityComparer);
+                await dependency.ExecuteAsync(context, parameter);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            return await rule.ExecuteAsync(context, parameter);
         }
 
-        /// <summary>
-        /// Determines whether a rule's dependency is satisfied for the current execution pass.
-        /// A rule is runnable when it has no dependency, its dependency has already executed,
-        /// or its dependency is dangling (points outside the active rule set). Dangling
-        /// dependencies are tolerated identically across sequential and parallel execution.
-        /// </summary>
-        private static bool DependencySatisfied(Rule rule, HashSet<Guid> executed, HashSet<Guid> activeIds)
-        {
-            var dep = rule.DependsOnRuleId;
-            return !dep.HasValue || executed.Contains(dep.Value) || !activeIds.Contains(dep.Value);
-        }
+        private CompiledRule FindRule(Guid ruleId, RuleParameter parameter)
+            => GetPlan(parameter).TryGetRule(ruleId, out var rule) ? rule : throw new RuleNotFoundException(ruleId, Id, Description);
+
+        // Looks without compiling, because nothing is going to run.
+        private Rule FindRule(Guid ruleId)
+            => AllRules(_rules.Items).FirstOrDefault(r => r.Id == ruleId) ?? throw new RuleNotFoundException(ruleId, Id, Description);
+
+        /// <summary>A context is only needed to look at the result of another rule, or for profiling.</summary>
+        private RuleContext? CreateContext(CompiledRule rule)
+            => _profiler is { } profiler ? new RuleContext { Profiler = profiler }
+                : rule.UsesDependencies ? new RuleContext()
+                : null;
 
         // ==================== SYNCHRONOUS EXECUTION ====================
 
@@ -429,7 +513,7 @@ namespace RoslynRules.Models
         /// Does not short-circuit; every active rule yields a result, but a rule whose dependency
         /// did not succeed is skipped rather than evaluated.
         /// Rules with DependsOnRuleId execute after their dependencies.
-        /// Use this when rules are simple and overhead of parallelism isn&apos;t worth it.
+        /// Use this when rules are simple and overhead of parallelism isn't worth it.
         /// </summary>
         /// <param name="parameters">Runtime parameter values passed to each rule.</param>
         /// <returns>Enumerable of results, one per evaluated rule.</returns>
@@ -439,11 +523,9 @@ namespace RoslynRules.Models
                 yield break;
 
             var context = new RuleContext { Profiler = _profiler };
-            var orderedRules = GetExecutionOrder();
-
-            foreach (var rule in orderedRules)
+            foreach (var rule in GetPlan(parameter).Ordered)
             {
-                yield return rule.ExecuteWithContext(context, parameter);
+                yield return rule.Execute(context, parameter);
             }
         }
 
@@ -461,51 +543,25 @@ namespace RoslynRules.Models
             if (!IsActive)
                 return Array.Empty<RuleResult>();
 
-            var orderedRules = GetExecutionOrder();
-            if (orderedRules.Count == 0)
-                return Array.Empty<RuleResult>();
-
+            var plan = GetPlan(parameter);
             var context = new RuleContext { Profiler = _profiler };
+            var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
-            // Level-based execution: each pass runs every rule whose dependencies are already
-            // satisfied (in parallel), then advances. Collecting all runnable rules per pass —
-            // rather than only a consecutive prefix — maximizes parallelism, and dangling
-            // dependencies are tolerated the same way sequential Execute tolerates them.
-            var activeIds = new HashSet<Guid>(orderedRules.Select(r => r.Id));
-            var executed = new HashSet<Guid>();
-            var resultById = new Dictionary<Guid, RuleResult>(orderedRules.Count);
-            var remaining = new List<Rule>(orderedRules);
-
-            while (remaining.Count > 0)
+            // Each step runs every rule whose dependency ran in an earlier step.
+            foreach (var step in plan.Steps)
             {
-                var batch = remaining.Where(r => DependencySatisfied(r, executed, activeIds)).ToList();
-                if (batch.Count == 0)
+                var stepResults = new RuleResult[step.Length];
+                Parallel.For(0, step.Length, i =>
                 {
-                    // Unreachable when GetExecutionOrder succeeds (it throws on cycles first),
-                    // but guard against an infinite loop.
-                    throw new CircularReferenceException(
-                        remaining[0].Id,
-                        $"Dependency resolution stalled at rule '{remaining[0].Description}' (Id: {remaining[0].Id}).");
-                }
-
-                // Execute batch in parallel
-                var batchResults = new RuleResult[batch.Count];
-                System.Threading.Tasks.Parallel.For(0, batch.Count, i =>
-                {
-                    batchResults[i] = batch[i].ExecuteWithContext(context, parameter);
+                    stepResults[i] = step[i].Execute(context, parameter);
                 });
 
-                for (int i = 0; i < batch.Count; i++)
-                {
-                    resultById[batch[i].Id] = batchResults[i];
-                    executed.Add(batch[i].Id);
-                }
-
-                remaining.RemoveAll(r => executed.Contains(r.Id));
+                for (var i = 0; i < step.Length; i++)
+                    results[step[i].Id] = stepResults[i];
             }
 
             // Return in execution order (topological + priority).
-            return orderedRules.Select(r => resultById[r.Id]).ToArray();
+            return Array.ConvertAll(plan.Ordered, r => results[r.Id]);
         }
 
         // ==================== ASYNCHRONOUS EXECUTION ====================
@@ -529,19 +585,17 @@ namespace RoslynRules.Models
                 yield break;
 
             var context = new RuleContext { Profiler = _profiler };
-            var orderedRules = GetExecutionOrder();
-
-            foreach (var rule in orderedRules)
+            foreach (var rule in GetPlan(parameter).Ordered)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return await rule.ExecuteWithContextAsync(context, parameter);
+                yield return await rule.ExecuteAsync(context, parameter);
             }
         }
 
         /// <summary>
         /// Executes all active rules in parallel asynchronously for maximum throughput.
         /// Independent rules run concurrently; dependent rules execute after their dependencies.
-        /// Results are returned in rule order.
+        /// Results are returned in the order the rules were added.
         /// Supports cancellation to abort before all rules complete.
         /// Properly awaits async expressions in rules.
         /// Use this for maximum performance with async I/O-bound rules.
@@ -556,48 +610,22 @@ namespace RoslynRules.Models
             if (!IsActive)
                 return Array.Empty<RuleResult>();
 
-            var orderedRules = GetExecutionOrder();
-            if (orderedRules.Count == 0)
-                return Array.Empty<RuleResult>();
-
+            var plan = GetPlan(parameter);
             var context = new RuleContext { Profiler = _profiler };
+            var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
-            // Level-based execution: each pass runs all rules whose dependencies are satisfied,
-            // concurrently. Dangling dependencies are tolerated like sequential Execute.
-            var activeIds = new HashSet<Guid>(orderedRules.Select(r => r.Id));
-            var executed = new HashSet<Guid>();
-            var resultById = new Dictionary<Guid, RuleResult>(orderedRules.Count);
-            var remaining = new List<Rule>(orderedRules);
-
-            while (remaining.Count > 0)
+            // Each step runs every rule whose dependency ran in an earlier step.
+            foreach (var step in plan.Steps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var batch = remaining.Where(r => DependencySatisfied(r, executed, activeIds)).ToList();
-                if (batch.Count == 0)
-                {
-                    // Unreachable when GetExecutionOrder succeeds; guard against infinite loop.
-                    throw new CircularReferenceException(
-                        remaining[0].Id,
-                        $"Dependency resolution stalled at rule '{remaining[0].Description}' (Id: {remaining[0].Id}).");
-                }
-
-                // Execute this batch in parallel
-                var tasks = batch.Select(rule => rule.ExecuteWithContextAsync(context, parameter)).ToArray();
-                var results = await Task.WhenAll(tasks);
-
-                for (int i = 0; i < batch.Count; i++)
-                {
-                    resultById[batch[i].Id] = results[i];
-                    executed.Add(batch[i].Id);
-                }
-
-                remaining.RemoveAll(r => executed.Contains(r.Id));
+                var stepResults = await Task.WhenAll(step.Select(rule => rule.ExecuteAsync(context, parameter)));
+                for (var i = 0; i < step.Length; i++)
+                    results[step[i].Id] = stepResults[i];
             }
 
-            // Return results in original rule order (sorted by priority, with dependencies before dependents)
-            var activeRules = Rules.Where(r => r.IsActive).ToArray();
-            return activeRules.Select(r => resultById[r.Id]).ToArray();
+            // Return in the order the rules were added.
+            return Array.ConvertAll(plan.Rules, r => results[r.Id]);
         }
 
         /// <summary>
@@ -622,36 +650,23 @@ namespace RoslynRules.Models
                 yield break;
 
             var context = new RuleContext { Profiler = _profiler };
-            var orderedRules = GetExecutionOrder();
 
-            // Only rules whose dependencies are already satisfied are placed in a chunk, so a
-            // dependent rule is never run in the same parallel buffer as its dependency. Each
-            // chunk is capped at bufferSize; remaining runnable rules spill into later chunks.
-            var activeIds = new HashSet<Guid>(orderedRules.Select(r => r.Id));
-            var executed = new HashSet<Guid>();
-            var remaining = new List<Rule>(orderedRules);
-
+            // Only rules whose dependency has already run are placed in a chunk, so a dependent rule never
+            // runs at the same time as its dependency. What does not fit goes into a later chunk.
+            var remaining = new List<CompiledRule>(GetPlan(parameter).Ordered);
             while (remaining.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var batch = remaining.Where(r => DependencySatisfied(r, executed, activeIds)).Take(bufferSize).ToArray();
-                if (batch.Length == 0)
-                {
-                    // Unreachable when GetExecutionOrder succeeds; guard against infinite loop.
-                    throw new CircularReferenceException(
-                        remaining[0].Id,
-                        $"Dependency resolution stalled at rule '{remaining[0].Description}' (Id: {remaining[0].Id}).");
-                }
+                var waiting = remaining.Select(r => r.Id).ToHashSet();
+                var chunk = remaining
+                    .Where(r => r.DependsOnRuleId is not { } id || !waiting.Contains(id))
+                    .Take(bufferSize)
+                    .ToArray();
 
-                var tasks = batch.Select(rule => rule.ExecuteWithContextAsync(context, parameter)).ToArray();
-                var results = await Task.WhenAll(tasks);
+                yield return await Task.WhenAll(chunk.Select(rule => rule.ExecuteAsync(context, parameter)));
 
-                foreach (var rule in batch)
-                    executed.Add(rule.Id);
-                remaining.RemoveAll(r => executed.Contains(r.Id));
-
-                yield return results;
+                remaining.RemoveAll(r => Array.IndexOf(chunk, r) >= 0);
             }
         }
     }

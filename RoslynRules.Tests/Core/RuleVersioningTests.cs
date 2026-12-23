@@ -193,37 +193,5 @@ namespace RoslynRules.Tests.Core
             workflow1.IsVersionCompatibleWith(workflow2).Should().BeFalse();
         }
 
-        [Fact]
-        public void Rule_Version_CannotChangeAfterCompile()
-        {
-            var compiler = new RoslynRules.Compiler.ExpressionCompiler();
-            var rule = new Rule
-            {
-                Expression = "true",
-                Version = new RuleVersion(1, 0, 0)
-            };
-
-            rule.Compile(compiler, new RuleParameter("x", typeof(bool)));
-
-            Action act = () => rule.BumpPatchVersion();
-            act.Should().Throw<RuleCompilationException>();
-        }
-
-        [Fact]
-        public void Workflow_Version_CannotChangeAfterCompile()
-        {
-            var workflow = new Workflow
-            {
-                Rules =
-                {
-                    new Rule { Expression = "true" }
-                }
-            };
-
-            workflow.Compile(new RuleParameter("x", typeof(bool)));
-
-            Action act = () => workflow.BumpPatchVersion();
-            act.Should().Throw<InvalidOperationException>();
-        }
     }
 }

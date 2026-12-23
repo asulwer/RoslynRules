@@ -29,7 +29,6 @@ namespace RoslynRules.Json;
 // Snapshot types
 [JsonSerializable(typeof(WorkflowSnapshot))]
 [JsonSerializable(typeof(RuleSnapshot))]
-[JsonSerializable(typeof(CompiledWorkflow))]
 // Collection types
 [JsonSerializable(typeof(List<Rule>))]
 [JsonSerializable(typeof(List<RuleResult>))]

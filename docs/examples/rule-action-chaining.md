@@ -194,33 +194,6 @@ var results = workflow.Execute(parameters).ToList();
 
 To pass data between dependent rules, have the upstream rule's `Action` mutate the shared parameter object, and have the downstream rule read those mutated properties in its `Expression`/`Action`. Compiled expressions and actions can only reference the declared `RuleParameter` objects — there is no `context` variable in scope inside an expression string.
 
-`RuleContext` is a host-side (C#) API for inspecting results after execution. Its `GetResult`/`GetValue`/`TryGetValue` methods can only be called from your own C# code, never from inside an expression or action string.
-
-### RuleContext API (host-side only)
-
-```csharp
-public class RuleContext
-{
-    // Store a result
-    void StoreResult(Guid ruleId, RuleResult result);
-    
-    // Retrieve a result
-    RuleResult? GetResult(Guid ruleId);
-    
-    // Check if a rule has been executed
-    bool HasResult(Guid ruleId);
-    
-    // Get typed value from a result (returns default(T) if not found/failed)
-    T? GetValue<T>(Guid ruleId);
-    
-    // Get typed value safely — returns true only if rule succeeded and value is of type T
-    bool TryGetValue<T>(Guid ruleId, out T? value);
-    
-    // Clear all results
-    void Clear();
-}
-```
-
 ### Passing Values Between Rules
 
 The upstream rule mutates a property on the shared parameter object; the downstream rule reads it.
@@ -482,7 +455,7 @@ var processAdult = new Rule
 
 **Cause:** The downstream rule ran before the upstream rule mutated the shared parameter object, or the upstream `Action` never set the property.
 
-**Fix:** Ensure `DependsOnRuleId` is set correctly so the dependency runs first, and confirm the upstream rule's `Action` assigns the property the downstream rule reads. Remember: compiled expressions/actions can only reference the declared parameters — there is no `context` available inside expression strings. Use the host-side `RuleContext` only from C# code after execution.
+**Fix:** Ensure `DependsOnRuleId` is set correctly so the dependency runs first, and confirm the upstream rule's `Action` assigns the property the downstream rule reads. Remember: compiled expressions/actions can only reference the declared parameters — there is no `context` available inside expression strings.
 
 ### Priority not respected
 
@@ -494,4 +467,3 @@ var processAdult = new Rule
 
 - [Parent-Child Rules](#parent-child-vs-dependson) — Bottom-up evaluation patterns (see section above)
 - [Rule Testing Framework](testing-framework.md) — Testing chained rules
-- [API Reference: RuleContext](../api-reference.md#rulecontext)

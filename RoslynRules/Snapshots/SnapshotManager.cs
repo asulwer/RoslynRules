@@ -6,24 +6,24 @@ namespace RoslynRules.Snapshots;
 /// <summary>
 /// Central manager for creating, saving, and loading snapshots.
 /// 
-/// A snapshot stores rule definitions, not compiled code, so a restored workflow must be
-/// compiled, or bound with <see cref="Models.Workflow.BindCompiled"/> under AOT, before it can run.
+/// A snapshot stores rule definitions, not compiled code. A restored workflow is compiled when it runs;
+/// under AOT, bind it with <see cref="Models.Workflow.BindCompiled"/> first.
 /// </summary>
 public static class SnapshotManager
 {
-    // ============ JIT ONLY: Create snapshots ============
+    // ============ Create snapshots ============
 
     /// <summary>
-    /// Creates a snapshot from a compiled workflow.
-    /// JIT ONLY: requires reflection access to compiled rule state.
+    /// Creates a snapshot of a workflow, compiled or not.
+    /// AOT SAFE: only the rule definitions are copied.
     /// </summary>
-    public static WorkflowSnapshot CreateSnapshot(CompiledWorkflow compiledWorkflow)
+    public static WorkflowSnapshot CreateSnapshot(Models.Workflow workflow)
     {
-        return compiledWorkflow.ToSnapshot();
+        return WorkflowSnapshot.FromWorkflow(workflow);
     }
 
     /// <summary>
-    /// Compiles a workflow and immediately creates a snapshot.
+    /// Compiles a workflow and creates a snapshot of it, so that only rules that compile are saved.
     /// JIT ONLY: requires Roslyn compilation.
     /// </summary>
     public static WorkflowSnapshot CompileAndSnapshot(
@@ -32,8 +32,8 @@ public static class SnapshotManager
         string[]? additionalNamespaces = null,
         Compiler.AssemblyReferenceProvider? referenceProvider = null)
     {
-        var compiled = CompiledWorkflow.Compile(workflow, parameter, additionalNamespaces, referenceProvider);
-        return CreateSnapshot(compiled);
+        workflow.Compile(parameter, additionalNamespaces, referenceProvider);
+        return CreateSnapshot(workflow);
     }
 
     /// <summary>
@@ -66,8 +66,8 @@ public static class SnapshotManager
     }
 
     /// <summary>
-    /// Restores an uncompiled workflow from a snapshot. Before executing it, call
-    /// <see cref="Models.Workflow.Compile"/>, or <see cref="Models.Workflow.BindCompiled"/> under AOT.
+    /// Restores a workflow from a snapshot. It is compiled on its first run, or by calling
+    /// <see cref="Models.Workflow.Compile"/>. Under AOT, call <see cref="Models.Workflow.BindCompiled"/> first.
     /// AOT SAFE: rule Ids are preserved, so build-time compiled rules can be bound to it.
     /// </summary>
     public static Models.Workflow RestoreWorkflow(WorkflowSnapshot snapshot)
@@ -79,13 +79,14 @@ public static class SnapshotManager
     /// Restores and compiles a workflow from a snapshot.
     /// JIT ONLY: requires Roslyn compilation.
     /// </summary>
-    public static CompiledWorkflow RestoreAndCompile(
+    public static Models.Workflow RestoreAndCompile(
         WorkflowSnapshot snapshot,
         Models.RuleParameter parameter,
         string[]? additionalNamespaces = null,
         Compiler.AssemblyReferenceProvider? referenceProvider = null)
     {
         var workflow = snapshot.ToWorkflow();
-        return CompiledWorkflow.Compile(workflow, parameter, additionalNamespaces, referenceProvider);
+        workflow.Compile(parameter, additionalNamespaces, referenceProvider);
+        return workflow;
     }
 }

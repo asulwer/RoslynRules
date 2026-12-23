@@ -77,37 +77,5 @@ namespace RoslynRules.Tests.Execution
             results[1].RuleDescription.Should().Be("Low");
         }
 
-        [Fact]
-        public void Priority_CannotChangeAfterCompile()
-        {
-            var rule = new Rule
-            {
-                Description = "Test",
-                Expression = "true",
-                Priority = 5
-            };
-
-            var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
-
-            var act = () => rule.Priority = 10;
-            act.Should().Throw<RoslynRules.Exceptions.RuleCompilationException>();
-        }
-
-        [Fact]
-        public void Batch_RespectsPriority()
-        {
-            var batch = new Batch.RuleBatch()
-                .AddRule(new Rule { Description = "Low", Expression = "true", Priority = 0 })
-                .AddRule(new Rule { Description = "High", Expression = "true", Priority = 10 })
-                .AddRule(new Rule { Description = "Medium", Expression = "true", Priority = 5 });
-
-            batch.Compile(_parameters, new[] { "RoslynRules.Tests" });
-            var results = batch.Evaluate(_parameters).ToList();
-
-            results[0].RuleDescription.Should().Be("High");
-            results[1].RuleDescription.Should().Be("Medium");
-            results[2].RuleDescription.Should().Be("Low");
-        }
     }
 }

@@ -8,7 +8,7 @@ nav_order: 5
 
 A snapshot is an immutable copy of a workflow's **definition**: its rules, expressions, versions and settings. Use snapshots to store, version or transfer rules.
 
-> A snapshot does **not** contain compiled code. A restored workflow must be compiled before it can run, or bound with `BindCompiled` under [Native AOT](aot.md).
+> A snapshot does **not** contain compiled code. A restored workflow is compiled when it runs, or bound with `BindCompiled` under [Native AOT](aot.md).
 
 ## Save and load
 
@@ -26,7 +26,6 @@ SnapshotManager.SaveSnapshot(snapshot, serializer, "orders.snapshot.json");
 // Load and run
 var loaded = SnapshotManager.LoadSnapshot(serializer, "orders.snapshot.json");
 var restored = SnapshotManager.RestoreWorkflow(loaded);
-restored.Compile(new RuleParameter("order", typeof(Order)));
 
 var results = restored.Execute(new RuleParameter("order", typeof(Order), order));
 ```
@@ -42,7 +41,7 @@ var restored = SnapshotManager.RestoreWorkflow(SnapshotManager.LoadSnapshot(seri
 restored.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());
 ```
 
-What runs is the rule that was compiled into the application. Changing an expression in the snapshot has no effect until you rebuild. See [Native AOT](aot.md).
+If an expression in the snapshot differs from the one compiled into the application, `BindCompiled` throws. The rule needs a new build. See [Native AOT](aot.md).
 
 ## Checking versions
 
@@ -53,9 +52,7 @@ if (!loaded.Version.IsCompatibleWith(expectedVersion))
 
 ## Troubleshooting
 
-**`NotCompiledException` when executing a restored workflow:** call `Compile`, or `BindCompiled` under AOT, before `Execute`.
-
-**`AotCompatibilityException`:** something called a compiling API under AOT. Use `BindCompiled` instead.
+**`AotCompatibilityException`:** something called a compiling API under AOT, or a rule was run without matching build-time code. Use `BindCompiled`, and rebuild after changing rules.
 
 ## See Also
 

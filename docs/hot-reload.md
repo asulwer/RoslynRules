@@ -37,7 +37,7 @@ The **first** load has no earlier version to fall back on, so `Watch` throws if 
 
 ## The loader
 
-The loader turns a file path into an uncompiled `Workflow`, so any format works. It must return a new workflow each time.
+The loader turns a file path into a `Workflow`, so any format works. It must return a new workflow each time.
 
 Loggers, event handlers and description providers are not part of a rules file and are **not carried over** to the new workflow. Attach them in the loader:
 
@@ -51,7 +51,7 @@ loader: path =>
 }
 ```
 
-Metrics and cached results also start fresh after each reload.
+Metrics and cached results also start fresh after each reload. So do edits: changes made in code to `Current` are gone after the next reload.
 
 ## Good to know
 

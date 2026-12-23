@@ -12,57 +12,30 @@ namespace RoslynRules.Models
         // ==================== COMPILATION ====================
 
         /// <summary>
-        /// Compiles the Expression and Action into delegates using the supplied compiler.
-        /// Validates against circular child references before compilation.
-        /// After compilation, all properties become immutable to ensure thread safety.
-        /// Recursively compiles all active child rules.
+        /// Compiles the Expression (<paramref name="returnType"/> bool) or Action (void) of a rule.
+        /// Returns null when there is nothing to compile.
         /// </summary>
-        /// <param name="compiler">The expression compiler instance.</param>
-        /// <param name="parameters">Parameter definitions used for compilation.</param>
-        /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
-        /// <param name="referenceProvider">Optional custom assembly reference provider for sandboxing.</param>
-        public void Compile(Compiler.ExpressionCompiler compiler, RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+        /// <exception cref="RuleCompilationException">Thrown when the text does not compile.</exception>
+        internal static CompiledDelegate? CompileText(Rule rule, string text, Type returnType, Compiler.ExpressionCompiler compiler,
+            RuleParameter parameter, string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider)
         {
-            AotCompatibility.ThrowIfAot(nameof(Rule.Compile));
+            var isAction = returnType == typeof(void);
+            if (isAction ? string.IsNullOrWhiteSpace(text) : string.IsNullOrEmpty(text))
+                return null;
 
-            if (parameter is null)
-                throw new ArgumentNullException(nameof(parameter));
-
-            // Store the parameter schema for execution-time validation.
-            _compiledParameter = parameter;
-
-            // Validate no circular references before compiling.
-            ValidateNoCircularReferences();
-
-            var paramNames = new[] { parameter.Name };
-
-            if (!string.IsNullOrEmpty(Expression))
+            try
             {
-                var isAsync = IsAsyncExpression(Expression);
-                var delegateType = isAsync
-                    ? BuildAsyncDelegateType(typeof(bool), parameter)
-                    : BuildDelegateType(typeof(bool), parameter);
-                var rawDelegate = CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces, referenceProvider);
-                _compiledExpression = CompiledDelegateFactory.Wrap(rawDelegate);
+                var delegateType = IsAsyncExpression(text)
+                    ? BuildAsyncDelegateType(returnType, parameter)
+                    : BuildDelegateType(returnType, parameter);
+                return CompiledDelegateFactory.Wrap(
+                    CompileDelegate(compiler, text, delegateType, new[] { parameter.Name }, additionalNamespaces, referenceProvider));
             }
-
-            if (!string.IsNullOrEmpty(Action))
+            catch (Exception ex)
             {
-                var isAsync = IsAsyncExpression(Action);
-                var delegateType = isAsync
-                    ? BuildAsyncDelegateType(typeof(void), parameter)
-                    : BuildDelegateType(typeof(void), parameter);
-                var rawDelegate = CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces, referenceProvider);
-                _compiledAction = CompiledDelegateFactory.Wrap(rawDelegate);
+                throw new RuleCompilationException(rule.Id,
+                    $"The {(isAction ? "Action" : "Expression")} of rule '{rule.Description}' (Id: {rule.Id}) does not compile. {ex.Message}", ex);
             }
-
-            // Compile children recursively
-            foreach (var child in ChildRules.Where(r => r.IsActive))
-            {
-                child.Compile(compiler, parameter, additionalNamespaces, referenceProvider);
-            }
-
-            _isCompiled = true; // Lock properties after compilation
         }
 
         /// <summary>
@@ -132,11 +105,7 @@ namespace RoslynRules.Models
         [RequiresUnreferencedCode("RoslynRules invokes the compiler via reflection (GetMethod, MakeGenericMethod). This code may not work correctly with trimming or AOT.")]
         private static Delegate CompileDelegate(Compiler.ExpressionCompiler compiler, string expression, Type delegateType, string[] paramNames, string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
-            var method = compiler.GetType().GetMethod("Compile")!.MakeGenericMethod(delegateType);
-            var result = method.Invoke(compiler, new object?[] { expression, paramNames, additionalNamespaces ?? Array.Empty<string>(), referenceProvider });
-            if (result is not Delegate delegateResult)
-                throw new RuleCompilationException("Compiler did not return a valid delegate.");
-            return delegateResult;
+            return compiler.Compile(delegateType, expression, paramNames, additionalNamespaces, referenceProvider);
         }
     }
 }

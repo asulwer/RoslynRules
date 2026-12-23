@@ -92,7 +92,8 @@ namespace RoslynRules.Benchmarks
             Console.WriteLine($"  Memory: {memAfter - memBefore:N0} bytes ({(memAfter - memBefore) / totalRules:F0} bytes/rule)");
 
             // Compile and measure
-            root.Compile(_compiler, _parameters);
+            var workflow = new Workflow { Rules = { root } };
+            workflow.Compile(_parameters, compiler: _compiler);
             long memAfterCompile = GC.GetTotalMemory(true);
             Console.WriteLine($"  After compile: {memAfterCompile:N0} bytes (delta: {memAfterCompile - memAfter:N0} bytes)");
 
@@ -209,9 +210,10 @@ namespace RoslynRules.Benchmarks
                     Description = $"Rule {i}",
                     Expression = $"x > {i}"
                 };
-                rule.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
                 // Simulate retaining only the delegate
-                var result = rule.Execute(_parameters);
+                var result = workflow.Execute(rule.Id, _parameters);
                 delegates.Add(() => result); // dummy retention
             }
 

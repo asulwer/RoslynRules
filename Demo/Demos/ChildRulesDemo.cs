@@ -19,11 +19,12 @@ public static class ChildRulesDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        parent.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { parent } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var premium = DemoRunner.Customers.First(c => c.IsVip && c.Orders.Count > 0 && c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), premium);
-        var result = parent.Execute(param);
+        var result = workflow.Execute(parent.Id, param);
         DemoRunner.PrintResult(result, $"Premium check for {premium.Name}");
 
         if (result.FirstFailure is not null)

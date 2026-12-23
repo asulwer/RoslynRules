@@ -54,7 +54,7 @@ namespace RoslynRules.Benchmarks
                 for (int i = 0; i < iterations; i++)
                 {
                     var values = new Dictionary<string, object> { ["minAge"] = 18 + (i % 50) };
-                    template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                    template.Instantiate(values);
                 }
                 sw.Stop();
                 Console.WriteLine($"  Value placeholder (1K inst):   {sw.Elapsed.TotalMilliseconds:F2}ms ({sw.Elapsed.TotalMilliseconds / iterations:F2}ms/inst)");
@@ -74,7 +74,7 @@ namespace RoslynRules.Benchmarks
                 for (int i = 0; i < iterations; i++)
                 {
                     var values = new Dictionary<string, object> { ["TType"] = typeof(ExecutionBenchmarkCustomer) };
-                    template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                    template.Instantiate(values);
                 }
                 sw.Stop();
                 Console.WriteLine($"  Type placeholder (100 inst):   {sw.Elapsed.TotalMilliseconds:F2}ms ({sw.Elapsed.TotalMilliseconds / iterations:F2}ms/inst)");
@@ -107,7 +107,7 @@ namespace RoslynRules.Benchmarks
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
-                    template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                    template.Instantiate(values);
                 }
                 sw.Stop();
 
@@ -133,7 +133,7 @@ namespace RoslynRules.Benchmarks
                 int iterations = 500;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
-                    template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                    template.Instantiate(values);
                 sw.Stop();
                 Console.WriteLine($"  Value:  {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations} inst");
             }
@@ -152,7 +152,7 @@ namespace RoslynRules.Benchmarks
                 int iterations = 500;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
-                    template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                    template.Instantiate(values);
                 sw.Stop();
                 Console.WriteLine($"  Type:   {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations} inst");
             }
@@ -171,7 +171,7 @@ namespace RoslynRules.Benchmarks
                 int iterations = 500;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
-                    template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                    template.Instantiate(values);
                 sw.Stop();
                 Console.WriteLine($"  Ident:  {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations} inst");
             }
@@ -200,8 +200,10 @@ namespace RoslynRules.Benchmarks
                     ["minAge"] = 18,
                     ["maxAge"] = 65
                 };
-                var rule = template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
-                rule.Execute(_parameters);
+                var rule = template.Instantiate(values);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
+                workflow.Execute(rule.Id, _parameters);
             }
             sw.Stop();
             Console.WriteLine($"  Instantiate every time: {sw.Elapsed.TotalMilliseconds:F2}ms");
@@ -213,12 +215,14 @@ namespace RoslynRules.Benchmarks
                     ["minAge"] = 18,
                     ["maxAge"] = 65
                 };
-                var rule = template.Instantiate(values, _compiler, _parameters, Array.Empty<string>());
+                var rule = template.Instantiate(values);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 sw.Restart();
                 for (int i = 0; i < iterations; i++)
                 {
-                    rule.Execute(_parameters);
+                    workflow.Execute(rule.Id, _parameters);
                 }
                 sw.Stop();
                 Console.WriteLine($"  Instantiate once:     {sw.Elapsed.TotalMilliseconds:F2}ms");

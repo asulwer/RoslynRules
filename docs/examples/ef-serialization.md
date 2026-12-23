@@ -15,7 +15,7 @@ Install the `RoslynRules.EntityFrameworkCore` package:
 dotnet add package RoslynRules.EntityFrameworkCore
 ```
 
-Store and load rules from a database using Entity Framework Core. The `RoslynRules.EntityFrameworkCore` package provides separate entity models that support lazy loading while keeping the core `Rule` model sealed and immutable.
+Store and load rules from a database using Entity Framework Core. The `RoslynRules.EntityFrameworkCore` package provides separate entity models that support lazy loading while keeping the core `Rule` model sealed.
 
 ## Quick Start
 

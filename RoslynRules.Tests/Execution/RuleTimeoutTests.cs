@@ -26,8 +26,8 @@ namespace RoslynRules.Tests.Execution
                 // No timeout set
             };
 
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
-            var result = rule.Execute(_executeParams);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+            var result = rule.RunInWorkflow(_executeParams);
 
             Assert.True(result.Success);
         }
@@ -42,24 +42,10 @@ namespace RoslynRules.Tests.Execution
                 Timeout = TimeSpan.FromSeconds(5)
             };
 
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
-            var result = rule.Execute(_executeParams);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+            var result = rule.RunInWorkflow(_executeParams);
 
             Assert.True(result.Success);
-        }
-
-        [Fact]
-        public void Rule_Timeout_IsImmutable_After_Compile()
-        {
-            var rule = new Rule
-            {
-                Expression = "true",
-                Timeout = TimeSpan.FromSeconds(1)
-            };
-
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
-
-            Assert.Throws<RuleCompilationException>(() => rule.Timeout = TimeSpan.FromSeconds(2));
         }
 
         [Fact]
@@ -116,8 +102,8 @@ namespace RoslynRules.Tests.Execution
                 Timeout = TimeSpan.FromSeconds(5)
             };
 
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
-            var result = await rule.ExecuteAsync(_executeParams);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+            var result = await rule.RunInWorkflowAsync(_executeParams);
 
             Assert.True(result.Success);
         }
@@ -135,12 +121,12 @@ namespace RoslynRules.Tests.Execution
                 Timeout = TimeSpan.FromMilliseconds(50),
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
 
             var executed = new System.Collections.Concurrent.ConcurrentQueue<RuleExecutedEventArgs>();
             rule.OnRuleExecuted += (_, args) => executed.Enqueue(args);
 
-            Assert.Throws<RuleTimeoutException>(() => rule.Execute(_executeParams));
+            Assert.Throws<RuleTimeoutException>(() => rule.RunInWorkflow(_executeParams));
 
             // Let the abandoned worker finish: it must not raise a second event or cache its result.
             await Task.Delay(1000, TestContext.Current.CancellationToken);
@@ -148,7 +134,7 @@ namespace RoslynRules.Tests.Execution
             var args = Assert.Single(executed);
             Assert.IsType<RuleTimeoutException>(args.Exception);
             Assert.False(args.Result.Success);
-            Assert.Throws<RuleTimeoutException>(() => rule.Execute(_executeParams));
+            Assert.Throws<RuleTimeoutException>(() => rule.RunInWorkflow(_executeParams));
         }
 
         [Fact]
@@ -159,7 +145,7 @@ namespace RoslynRules.Tests.Execution
                 Expression = "new System.Func<bool>(() => { System.Threading.Thread.Sleep(3000); return x == 1; })()",
                 Timeout = TimeSpan.FromMilliseconds(50)
             };
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
 
             // Not disposed: queued work items may still use it after the test has finished.
             var release = new System.Threading.ManualResetEventSlim();
@@ -172,7 +158,7 @@ namespace RoslynRules.Tests.Execution
             var thread = new System.Threading.Thread(() =>
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                exception = Record.Exception(() => rule.Execute(_executeParams));
+                exception = Record.Exception(() => rule.RunInWorkflow(_executeParams));
                 elapsed = watch.Elapsed;
             });
             thread.Start();

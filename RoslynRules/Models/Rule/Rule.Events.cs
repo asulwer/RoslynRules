@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 
 namespace RoslynRules.Models
 {
@@ -16,12 +17,18 @@ namespace RoslynRules.Models
         /// </summary>
         public event EventHandler<RuleExecutedEventArgs>? OnRuleExecuted;
 
-        /// <summary>
-        /// Logs rule execution via Microsoft.Extensions.Logging if a logger is set.
-        /// </summary>
-        private void LogExecuted(RuleExecutedEvent @event)
+        internal RuleExecutingEventArgs? RaiseExecuting(RuleParameter parameter)
         {
-            Logger?.LogRuleExecuted(@event);
+            if (OnRuleExecuting is not { } handler)
+                return null;
+
+            var args = new RuleExecutingEventArgs(this, parameter);
+            handler(this, args);
+            return args;
         }
+
+        internal void RaiseExecuted(RuleResult result, long start, Exception? exception = null)
+            => OnRuleExecuted?.Invoke(this,
+                new RuleExecutedEventArgs(this, result, Stopwatch.GetElapsedTime(start), exception));
     }
 }

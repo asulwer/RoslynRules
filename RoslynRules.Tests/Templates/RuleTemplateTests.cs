@@ -37,14 +37,13 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["minAge"] = 18 },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["minAge"] = 18 });
 
             rule.Description.Should().Be("Age check");
             rule.Expression.Should().Be("customer.Age >= 18");
             rule.IsActive.Should().BeTrue();
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
         }
 
@@ -59,12 +58,11 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["entity"] = typeof(TestCustomer) },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["entity"] = typeof(TestCustomer) });
 
             rule.Expression.Should().Be("typeof(RoslynRules.Tests.TestCustomer) != null");
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
         }
 
@@ -79,12 +77,11 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["param"] = "customer" },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["param"] = "customer" });
 
             rule.Expression.Should().Be("customer.Age >= 18");
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
         }
 
@@ -109,12 +106,11 @@ namespace RoslynRules.Tests.Templates
                     ["entity"] = "customer",
                     ["property"] = "Age",
                     ["minValue"] = 21
-                },
-                _compiler, _parameters, _assemblies);
+                });
 
             rule.Expression.Should().Be("customer.Age >= 21");
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
         }
 
@@ -130,12 +126,11 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["minAge"] = 18 },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["minAge"] = 18 });
 
             rule.Action.Should().Be("customer.IsAdult = true");
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
             ((TestCustomer)_parameters.Value!).IsAdult.Should().BeTrue();
         }
@@ -206,8 +201,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["name"] = "O\"Connor" },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["name"] = "O\"Connor" });
 
             rule.Expression.Should().Be("customer.Name == \"O\\\"Connor\"");
         }
@@ -222,8 +216,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["flag"] = true },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["flag"] = true });
 
             rule.Expression.Should().Be("customer.IsAdult == true");
         }
@@ -238,8 +231,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["threshold"] = 3.14f },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["threshold"] = 3.14f });
 
             rule.Expression.Should().Be("customer.Age >= 3.14f");
         }
@@ -255,8 +247,7 @@ namespace RoslynRules.Tests.Templates
 
             var guid = Guid.Parse("550e8400-e29b-41d4-a716-446655440000");
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["id"] = guid },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["id"] = guid });
 
             rule.Expression.Should().Be("Guid.NewGuid() == Guid.Parse(\"550e8400-e29b-41d4-a716-446655440000\")");
         }
@@ -271,8 +262,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["name"] = null! },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["name"] = null! });
 
             rule.Expression.Should().Be("customer.Name == null");
         }
@@ -289,8 +279,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var act = () => template.Instantiate(
-                new Dictionary<string, object>(), // Empty — missing minAge
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object>()); // Empty — missing minAge
 
             act.Should().Throw<ArgumentException>()
                 .WithMessage("*Missing placeholder values: minAge*");
@@ -302,8 +291,7 @@ namespace RoslynRules.Tests.Templates
             var template = new RuleTemplate();
 
             var act = () => template.Instantiate(
-                new Dictionary<string, object>(),
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object>());
 
             act.Should().Throw<InvalidOperationException>()
                 .WithMessage("*Template Expression is not set*");
@@ -319,8 +307,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var act = () => template.Instantiate(
-                new Dictionary<string, object> { ["entity"] = "not a type" },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["entity"] = "not a type" });
 
             act.Should().Throw<ArgumentException>()
                 .WithMessage("*requires a System.Type value*");
@@ -336,8 +323,7 @@ namespace RoslynRules.Tests.Templates
             };
 
             var act = () => template.Instantiate(
-                new Dictionary<string, object> { ["param"] = 123 },
-                _compiler, _parameters, _assemblies);
+                new Dictionary<string, object> { ["param"] = 123 });
 
             act.Should().Throw<ArgumentException>()
                 .WithMessage("*requires a string value*");

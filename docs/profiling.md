@@ -49,5 +49,4 @@ The same information is available in code through `report.Roots`.
 - A session keeps every invocation in memory. Profile a limited number of runs; don't leave it on in production.
 - A workflow can have one active session at a time.
 - One rule is the smallest unit. Time inside an expression cannot be broken down.
-- Rules run directly with `rule.Execute(...)` or in a `RuleBatch` are not recorded.
 - It works under Native AOT with `BindCompiled`.

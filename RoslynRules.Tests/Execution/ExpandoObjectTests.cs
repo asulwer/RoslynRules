@@ -41,9 +41,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
         }
@@ -63,9 +63,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
         }
@@ -86,9 +86,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
         }
@@ -109,10 +109,10 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
             // Missing property returns null, so comparison returns false
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
             result.Success.Should().BeFalse();
         }
 
@@ -133,9 +133,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
             Assert.True(customer.IsAdult);
@@ -204,9 +204,9 @@ namespace RoslynRules.Tests.Execution
 
             parent.ChildRules.Add(child);
 
-                        parent.Compile(_compiler, parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = parent.Execute(parameters);
+            var result = parent.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
         }

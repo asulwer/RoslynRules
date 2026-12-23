@@ -1,4 +1,3 @@
-using RoslynRules.Compiler;
 using RoslynRules.Models;
 using System;
 using System.Collections.Generic;
@@ -34,19 +33,12 @@ namespace RoslynRules.Templates
         public Dictionary<string, PlaceholderKind> Placeholders { get; } = new();
 
         /// <summary>
-        /// Creates a compiled Rule by substituting placeholders with actual values.
+        /// Creates a Rule by substituting placeholders with actual values. Add it to a
+        /// <see cref="Workflow"/> to run it.
         /// </summary>
         /// <param name="values">Dictionary of placeholder names to their substituted values.</param>
-        /// <param name="compiler">Expression compiler for compiling the resulting rule.</param>
-        /// <param name="parameter">Runtime parameter for rule compilation. A rule takes exactly one parameter.</param>
-        /// <param name="assemblies">Additional assembly references for compilation.</param>
-        /// <returns>A compiled Rule ready for execution.</returns>
-        public Rule Instantiate(
-            Dictionary<string, object> values,
-            ExpressionCompiler compiler,
-            RuleParameter parameter,
-            string[] assemblies,
-            Compiler.AssemblyReferenceProvider? referenceProvider = null)
+        /// <returns>A new rule.</returns>
+        public Rule Instantiate(Dictionary<string, object> values)
         {
             if (string.IsNullOrWhiteSpace(Expression))
                 throw new InvalidOperationException("Template Expression is not set.");
@@ -69,17 +61,13 @@ namespace RoslynRules.Templates
             if (!string.IsNullOrWhiteSpace(Action))
                 substitutedAction = Substitute(Action!, values);
 
-            // Create and compile the rule
-            var rule = new Rule
+            return new Rule
             {
                 Description = Description,
                 Expression = substitutedExpression,
                 Action = substitutedAction ?? string.Empty,
                 IsActive = true
             };
-
-            rule.Compile(compiler, parameter, assemblies, referenceProvider);
-            return rule;
         }
 
         /// <summary>

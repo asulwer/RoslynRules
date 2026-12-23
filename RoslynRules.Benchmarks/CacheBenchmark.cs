@@ -44,17 +44,18 @@ namespace RoslynRules.Benchmarks
                 Expression = "x > 0",
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
-            rule.Compile(_compiler, _parameters);
+            var workflow = new Workflow { Rules = { rule } };
+            workflow.Compile(_parameters, compiler: _compiler);
 
             // First call (miss)
             var sw = Stopwatch.StartNew();
-            rule.Execute(_parameters);
+            workflow.Execute(rule.Id, _parameters);
             sw.Stop();
             var missMs = sw.Elapsed.TotalMilliseconds;
 
             // Second call (hit)
             sw.Restart();
-            rule.Execute(_parameters);
+            workflow.Execute(rule.Id, _parameters);
             sw.Stop();
             var hitMs = sw.Elapsed.TotalMilliseconds;
 
@@ -66,7 +67,7 @@ namespace RoslynRules.Benchmarks
             int iterations = 1000000;
             sw.Restart();
             for (int i = 0; i < iterations; i++)
-                rule.Execute(_parameters);
+                workflow.Execute(rule.Id, _parameters);
             sw.Stop();
             Console.WriteLine($"  1M cache hits: {sw.Elapsed.TotalMilliseconds:F2}ms ({sw.Elapsed.TotalMilliseconds / iterations * 1000:F2} ns/call)");
         }
@@ -83,15 +84,16 @@ namespace RoslynRules.Benchmarks
                     Expression = "x > 0",
                     CacheDuration = TimeSpan.FromSeconds(duration)
                 };
-                rule.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 // Warm cache
-                rule.Execute(_parameters);
+                workflow.Execute(rule.Id, _parameters);
 
                 int iterations = 100000;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
-                    rule.Execute(_parameters);
+                    workflow.Execute(rule.Id, _parameters);
                 sw.Stop();
 
                 Console.WriteLine($"  Duration {duration}s: {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations:N0} hits");
@@ -108,7 +110,8 @@ namespace RoslynRules.Benchmarks
                 Expression = "x > 0",
                 CacheDuration = TimeSpan.FromMilliseconds(10)
             };
-            rule.Compile(_compiler, _parameters);
+            var workflow = new Workflow { Rules = { rule } };
+            workflow.Compile(_parameters, compiler: _compiler);
 
             // Fill cache
             int fillCount = 10000;
@@ -116,7 +119,7 @@ namespace RoslynRules.Benchmarks
             for (int i = 0; i < fillCount; i++)
             {
                 var param = new RuleParameter("x", typeof(int), i);
-                rule.Execute(param);
+                workflow.Execute(rule.Id, param);
             }
             sw.Stop();
             Console.WriteLine($"  Fill cache (10K unique params): {sw.Elapsed.TotalMilliseconds:F2}ms");
@@ -129,7 +132,7 @@ namespace RoslynRules.Benchmarks
             for (int i = 0; i < fillCount; i++)
             {
                 var param = new RuleParameter("x", typeof(int), i);
-                rule.Execute(param);
+                workflow.Execute(rule.Id, param);
             }
             sw.Stop();
             Console.WriteLine($"  Re-access after expiry:         {sw.Elapsed.TotalMilliseconds:F2}ms");
@@ -141,11 +144,12 @@ namespace RoslynRules.Benchmarks
                 Expression = "x > 0",
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
-            rule.Compile(_compiler, _parameters);
+            workflow = new Workflow { Rules = { rule } };
+            workflow.Compile(_parameters, compiler: _compiler);
             for (int i = 0; i < 10000; i++)
             {
                 var param = new RuleParameter("x", typeof(int), i);
-                rule.Execute(param);
+                workflow.Execute(rule.Id, param);
             }
 
             sw.Restart();
@@ -169,7 +173,8 @@ namespace RoslynRules.Benchmarks
                 Expression = "x > 0",
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
-            rule.Compile(_compiler, _parameters);
+            var workflow = new Workflow { Rules = { rule } };
+            workflow.Compile(_parameters, compiler: _compiler);
 
             // Fill with unique entries. Kept below the per-rule result-cache cap (10,000 entries)
             // so the per-entry overhead is measured accurately; beyond the cap the cache evicts
@@ -178,7 +183,7 @@ namespace RoslynRules.Benchmarks
             for (int i = 0; i < entries; i++)
             {
                 var param = new RuleParameter("x", typeof(int), i);
-                rule.Execute(param);
+                workflow.Execute(rule.Id, param);
             }
 
             long afterFill = GC.GetTotalMemory(true);

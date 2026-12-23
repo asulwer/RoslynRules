@@ -1,5 +1,4 @@
 using FluentAssertions;
-using RoslynRules.Batch;
 using RoslynRules.Exceptions;
 using RoslynRules.Models;
 using System;
@@ -89,17 +88,6 @@ namespace RoslynRules.Tests.Core
             Assert.Equal(ValidationErrorType.SyntaxError, errors[0].ErrorType);
         }
 
-        [Fact]
-        public void RuleBatch_ValidateAll_EmptyBatch_ReturnsNoActiveRulesError()
-        {
-            var batch = new RuleBatch();
-
-            var errors = batch.ValidateAll();
-
-            Assert.Single(errors);
-            Assert.Equal(ValidationErrorType.NoActiveRules, errors[0].ErrorType);
-        }
-
         // ==================== STATIC VALIDATE SEMANTICS OVERLOADS ====================
 
         [Fact]
@@ -163,22 +151,6 @@ namespace RoslynRules.Tests.Core
         }
 
         [Fact]
-        public void RuleBatch_ValidateAll_DuplicateIds_ReturnsDuplicateRuleIdError()
-        {
-            var batch = new RuleBatch();
-            var sharedId = Guid.NewGuid();
-            var rule1 = new Rule(sharedId) { Expression = "true" };
-            var rule2 = new Rule(sharedId) { Expression = "false" };
-            batch.AddRule(rule1);
-            batch.AddRule(rule2);
-
-            var errors = batch.ValidateAll();
-
-            Assert.Single(errors);
-            Assert.Equal(ValidationErrorType.DuplicateRuleId, errors[0].ErrorType);
-        }
-
-        [Fact]
         public void IRuleEngine_ValidateAll_ImplementedByWorkflow()
         {
             RoslynRules.Abstractions.IRuleEngine engine = new global::RoslynRules.Models.Workflow();
@@ -190,15 +162,5 @@ namespace RoslynRules.Tests.Core
             Assert.Empty(errors);
         }
 
-        [Fact]
-        public void IRuleEngine_ValidateAll_ImplementedByRuleBatch()
-        {
-            RoslynRules.Abstractions.IRuleEngine engine = new RuleBatch();
-            ((RuleBatch)engine).AddRule(new Rule { Expression = "true" });
-
-            var errors = engine.ValidateAll();
-
-            Assert.Empty(errors);
-        }
     }
 }

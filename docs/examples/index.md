@@ -35,7 +35,7 @@ Quick-reference code snippets for common scenarios.
 
 | Guide | What It Covers |
 |-------|---------------|
-| [Rule Action Chaining](rule-action-chaining.md) | Parent-Child vs DependsOn, multi-stage pipelines, RuleContext |
+| [Rule Action Chaining](rule-action-chaining.md) | Parent-Child vs DependsOn, multi-stage pipelines |
 | [Streaming and Cancellation](streaming-and-cancellation.md) | ExecuteAsync, ExecuteBufferedAsync, CancellationToken patterns |
 | [Testing Framework](testing-framework.md) | RuleTest, RuleResult assertions, test suites, custom assertions |
 | [Real-World Use Cases](real-world-use-cases.md) | Form validation, fraud detection, feature flags, compliance, pricing |
@@ -248,7 +248,6 @@ var results = workflow.Execute(new RuleParameter("user", typeof(User), currentUs
 **Key points:**
 - `DependsOnRuleId` ensures execution order, and skips the dependent if its dependency does not succeed
 - Upstream rules pass data downstream by mutating the shared parameter object in their `Action`; downstream rules read the mutated properties
-- The host-side `RuleContext.GetValue<T>(ruleId)` API can inspect results from C# code, but is not available inside expression strings
 - Cyclic dependencies throw `CircularReferenceException` on `Validate()`
 
 ## Logging with Serilog
@@ -343,40 +342,31 @@ var results = workflow.Execute(parameters);
 }
 ```
 
-## Loading Rules into a Batch
+## Rules from Several Sources
 
-Combine rules from multiple sources into a single batch:
+Combine rules from different sources in one workflow:
 
 ```csharp
-using RoslynRules.Batch;
 using RoslynRules.Json;
 
-var batch = new RuleBatch();
+var workflow = new Workflow { Description = "All checks" };
 
 // From code
-batch.AddRule(new Rule
+workflow.Rules.Add(new Rule
 {
     Description = "Adult check",
     Expression = "customer.Age >= 18"
 });
 
-// From JSON file
-var jsonWorkflow = JsonRuleLoader.LoadWorkflowFromFile("compliance-rules.json");
-batch.AddRules(jsonWorkflow.Rules);
+// From a JSON file. A rule can only be in one workflow, so take it out of the loaded one first.
+var loaded = JsonRuleLoader.LoadWorkflowFromFile("compliance-rules.json");
+foreach (var rule in loaded.Rules.ToList())
+{
+    loaded.Rules.Remove(rule);
+    workflow.Rules.Add(rule);
+}
 
-// From database (EF Core)
-var dbRules = dbContext.Rules
-    .Where(r => r.WorkflowId == workflowId && r.IsActive)
-    .ToList();
-batch.AddRules(dbRules);
-
-// From a service
-var apiRules = await ruleService.GetRulesForTenantAsync(tenantId);
-batch.AddRules(apiRules);
-
-// Single compile, parallel evaluation
-batch.Compile(parameters);
-var results = batch.EvaluateParallel(parameters);
+var results = workflow.ExecuteParallel(parameters);
 
 foreach (var result in results.Where(r => !r.Success))
 {
@@ -384,33 +374,16 @@ foreach (var result in results.Where(r => !r.Success))
 }
 ```
 
-## Batch Evaluation (10+ Rules)
-
-Evaluate many rules together with shared compilation:
+## Running One Rule
 
 ```csharp
-var batch = new RuleBatch();
+var result = workflow.Execute(ruleId, parameter);
 
-// Add 10 validation rules
-for (int i = 0; i < 10; i++)
-{
-    batch.AddRule(new Rule
-    {
-        Description = $"Check {i + 1}",
-        Expression = $"customer.Field{i} > 0"
-    });
-}
-
-// Compile once
-batch.Compile(parameters);
-
-// Evaluate all at once — parallel mode for speed
-var results = batch.EvaluateParallel(parameters);
-
-// Summary
-var passCount = results.Count(r => r.Success);
-Console.WriteLine($"Passed: {passCount}/{results.Length}");
+if (!result.IsActive)
+    Console.WriteLine("The rule is switched off");
 ```
+
+If the rule depends on another one, that one runs first.
 
 ## Rule Priority
 
@@ -463,7 +436,7 @@ var results = workflow.Execute(parameters);
 - `0` is default
 - Negative numbers = after defaults
 - Same priority = original order preserved
-- Immutable after `Compile()`
+- Changes take effect on the next run
 
 ## Per-Rule Timeout
 

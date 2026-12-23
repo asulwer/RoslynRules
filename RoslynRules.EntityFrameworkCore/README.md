@@ -1,10 +1,10 @@
 # RoslynRules.EFCore
 
-EF Core integration for RoslynRules. Provides entity mapping and lazy loading support while keeping the core `Rule` model sealed and immutable.
+EF Core integration for RoslynRules. Provides entity mapping and lazy loading support while keeping the core `Rule` model sealed.
 
 ## Problem
 
-`Rule` is `sealed` to enforce immutability after compilation. This prevents EF Core lazy loading proxies from working (proxies require subclassing).
+`Rule` is `sealed`. This prevents EF Core lazy loading proxies from working (proxies require subclassing).
 
 ## Solution
 

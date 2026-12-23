@@ -18,14 +18,15 @@ public static class RuleChainingDemo
         var regular = DemoRunner.Customers.First(c => !c.IsVip);
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        discountRule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { discountRule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(Customer), vip);
-        var result = discountRule.Execute(param);
+        var result = workflow.Execute(discountRule.Id, param);
         DemoRunner.PrintResult(result, $"VIP discount applied to {vip.Name}");
 
         param = new RuleParameter("customer", typeof(Customer), regular);
-        result = discountRule.Execute(param);
+        result = workflow.Execute(discountRule.Id, param);
         DemoRunner.PrintResult(result, $"Non-VIP skipped for {regular.Name}");
 
         return Task.CompletedTask;

@@ -60,16 +60,19 @@ Expression = "awaiting > 0"  // This is sync
 
 ## Execution Errors
 
-### "Rule has not been compiled"
+### "has no Expression, Action or ChildRules to run"
 
-**Cause:** `Execute()` called before `Compile()`. A rule is not a standalone execution unit — wrap it in a `Workflow` and compile the workflow before executing it.
+**Cause:** The rule is empty.
 
-**Fix:** Compile the workflow once before executing:
-```csharp
-var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();  // Now works
-```
+**Fix:** Give it an `Expression`, an `Action` or child rules, or remove it.
+
+---
+
+### "already belongs to workflow"
+
+**Cause:** The rule is already in a workflow, or is a child of another rule. A rule can only be in one place.
+
+**Fix:** Remove it there first with `workflow.Rules.Remove(rule)`, or create a new rule.
 
 ---
 
@@ -192,9 +195,8 @@ ruleA.ChildRules.Add(ruleB);  // B evaluated as part of A
 **Cause:** `DependsOnRuleId` points to a rule ID not in the workflow, or the target rule is inactive.
 
 **Fix:** Ensure the target rule:
-1. Is in the same `Workflow` or `RuleBatch`
+1. Is in the same `Workflow`
 2. Has `IsActive = true`
-3. Is compiled before the dependent rule executes
 
 ---
 

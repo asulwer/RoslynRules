@@ -71,7 +71,7 @@ Validation checks: element ordering, required elements/attributes, GUID format, 
 
 `XmlSnapshotSerializer` saves and loads immutable `WorkflowSnapshot` and `RuleSnapshot` objects. It works under both JIT and Native AOT.
 
-A snapshot contains rule **definitions**, not compiled code. A restored workflow must be compiled, or bound under AOT, before it can run.
+A snapshot contains rule **definitions**, not compiled code. A restored workflow is compiled when it runs; under AOT, bind it first.
 
 ```csharp
 using RoslynRules.Snapshots;
@@ -84,8 +84,8 @@ SnapshotManager.SaveSnapshot(WorkflowSnapshot.FromWorkflow(workflow), serializer
 // Load
 var restored = SnapshotManager.RestoreWorkflow(SnapshotManager.LoadSnapshot(serializer, "rules.snap.xml"));
 
-restored.Compile(new RuleParameter("customer", typeof(Customer)));           // JIT
-// restored.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());  // Native AOT
+// restored.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());  // only for Native AOT
+var results = restored.Execute(new RuleParameter("customer", typeof(Customer), customer));
 ```
 
 See the [Native AOT guide](https://github.com/asulwer/RoslynRules/blob/master/docs/aot.md) for `BindCompiled`.

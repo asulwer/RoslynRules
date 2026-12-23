@@ -16,17 +16,18 @@ public static class CachingDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { rule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First(c => c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), customer);
 
         var sw = Stopwatch.StartNew();
-        var r1 = rule.Execute(param);
+        var r1 = workflow.Execute(rule.Id, param);
         var first = sw.Elapsed.TotalMilliseconds;
 
         sw.Restart();
-        var r2 = rule.Execute(param);
+        var r2 = workflow.Execute(rule.Id, param);
         var cached = sw.Elapsed.TotalMilliseconds;
 
         DemoRunner.PrintResult(r1, $"First call ({first:F3}ms)");

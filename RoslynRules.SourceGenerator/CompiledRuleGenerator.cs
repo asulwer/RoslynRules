@@ -327,7 +327,7 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             AppendThunks(sb, r);
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine("    /// <summary>Build-time-generated compiled rules. Pass to Workflow.BindCompiled / Rule.BindCompiled.</summary>");
+        sb.AppendLine("    /// <summary>Build-time-generated compiled rules. Pass to Workflow.BindCompiled or Workflow.Compile.</summary>");
         sb.AppendLine("    internal sealed class CompiledRuleProvider : global::RoslynRules.Aot.ICompiledRuleProvider");
         sb.AppendLine("    {");
         sb.AppendLine("        public bool TryGetBinding(global::System.Guid ruleId, [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out global::RoslynRules.Aot.CompiledRuleBinding? binding)");
@@ -389,11 +389,17 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             sb.AppendLine(r.IsActionAsync
                 ? $"                        ActionAsync = CompiledRuleThunks.Act_{key},"
                 : $"                        Action = CompiledRuleThunks.Act_{key},");
+        // Lets the workflow notice that a rule was edited after the build.
+        sb.AppendLine($"                        ExpressionText = {Literal(r.Expression)},");
+        if (r.Action is not null)
+            sb.AppendLine($"                        ActionText = {Literal(r.Action)},");
         sb.AppendLine("                    };");
         sb.AppendLine("                    return true;");
     }
 
     // ==================== Helpers ====================
+
+    private static string Literal(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 
     private static string Key(string normalizedId) => "g" + normalizedId.Replace("-", "_");
 

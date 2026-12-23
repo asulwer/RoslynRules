@@ -61,21 +61,30 @@ namespace RoslynRules.Compiler
             string[] parameterNames,
             string[]? additionalNamespaces = null,
             AssemblyReferenceProvider? referenceProvider = null) where TDelegate : Delegate
+            => (TDelegate)Compile(typeof(TDelegate), expression, parameterNames, additionalNamespaces, referenceProvider);
+
+        [RequiresUnreferencedCode("RoslynRules uses reflection to inspect delegate signatures (GetMethod, GetParameters). This code may not work correctly with trimming or AOT.")]
+        internal Delegate Compile(
+            Type delegateType,
+            string expression,
+            string[] parameterNames,
+            string[]? additionalNamespaces,
+            AssemblyReferenceProvider? referenceProvider)
         {
             AotCompatibility.ThrowIfAot("ExpressionCompiler.Compile<TDelegate>");
 
             // STEP 1: Build a unique cache key. The reference provider is part of the key so
             // that the same expression compiled under different providers is not shared.
-            var cacheKey = BuildCacheKey<TDelegate>(expression, parameterNames, additionalNamespaces, referenceProvider);
+            var cacheKey = BuildCacheKey(delegateType, expression, parameterNames, additionalNamespaces, referenceProvider);
 
             // The Lazy guarantees CompileInternal runs once per key even if GetOrAdd's factory
             // is raced; the winning Lazy's Value performs the single compilation.
             var lazy = _cache.GetOrAdd(cacheKey, _ => new Lazy<Delegate>(
-                () => CompileInternal<TDelegate>(expression, parameterNames, additionalNamespaces, referenceProvider)));
+                () => CompileInternal(delegateType, expression, parameterNames, additionalNamespaces, referenceProvider)));
 
             try
             {
-                return (TDelegate)lazy.Value;
+                return lazy.Value;
             }
             catch
             {
@@ -87,11 +96,13 @@ namespace RoslynRules.Compiler
             }
         }
 
-        private TDelegate CompileInternal<TDelegate>(
+        [RequiresUnreferencedCode("RoslynRules uses reflection to inspect delegate signatures (GetMethod, GetParameters). This code may not work correctly with trimming or AOT.")]
+        private Delegate CompileInternal(
+            Type delegateType,
             string expression,
             string[] parameterNames,
             string[]? additionalNamespaces,
-            AssemblyReferenceProvider? referenceProvider) where TDelegate : Delegate
+            AssemblyReferenceProvider? referenceProvider)
         {
             // Check compile limit and recycle ALC if needed.
             lock (_lock)
@@ -105,7 +116,6 @@ namespace RoslynRules.Compiler
             }
 
             // STEP 2: Reflect the delegate type to discover its signature.
-            var delegateType = typeof(TDelegate);
             var invokeMethod = delegateType.GetMethod("Invoke")!;
             var returnType = invokeMethod.ReturnType;
             var parameters = invokeMethod.GetParameters();
@@ -125,7 +135,7 @@ namespace RoslynRules.Compiler
             // STEP 5: Load assembly into collectible context and create a typed delegate.
             lock (_lock)
             {
-                return (TDelegate)DelegateFactory.CreateDelegate(assemblyBytes, delegateType, _context);
+                return DelegateFactory.CreateDelegate(assemblyBytes, delegateType, _context);
             }
         }
 
@@ -187,7 +197,8 @@ namespace RoslynRules.Compiler
         /// <summary>
         /// Builds a unique cache key combining delegate type, expression, parameters, and namespaces.
         /// </summary>
-        private static string BuildCacheKey<TDelegate>(
+        private static string BuildCacheKey(
+            Type delegateType,
             string expression,
             string[] parameterNames,
             string[]? additionalNamespaces,
@@ -200,7 +211,7 @@ namespace RoslynRules.Compiler
                 ? "default"
                 : referenceProvider.GetHashCode().ToString();
 
-            var key = $"{typeof(TDelegate).FullName}:{expression}:{string.Join(",", parameterNames)}:{providerKey}";
+            var key = $"{delegateType.FullName}:{expression}:{string.Join(",", parameterNames)}:{providerKey}";
 
             if (additionalNamespaces != null && additionalNamespaces.Length > 0)
             {

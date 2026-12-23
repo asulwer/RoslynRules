@@ -33,5 +33,19 @@ namespace RoslynRules.Aot
 
         /// <summary>Asynchronous action invoker: value =&gt; Task of optional result (null for void).</summary>
         public Func<object?, Task<object?>>? ActionAsync { get; init; }
+
+        /// <summary>
+        /// The rule's <see cref="Models.Rule.Expression"/> that <see cref="Expression"/> was built from.
+        /// When this or <see cref="ActionText"/> is set, the binding is only used for a rule with exactly the
+        /// same text, so that a rule edited after the build never runs its old code. When both are null, the
+        /// provider is trusted to return bindings that fit the rule.
+        /// </summary>
+        public string? ExpressionText { get; init; }
+
+        /// <summary>
+        /// The rule's <see cref="Models.Rule.Action"/> that <see cref="Action"/> was built from.
+        /// Missing, empty and blank are treated as the same.
+        /// </summary>
+        public string? ActionText { get; init; }
     }
 }

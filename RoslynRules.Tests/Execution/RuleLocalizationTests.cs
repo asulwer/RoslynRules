@@ -105,23 +105,6 @@ namespace RoslynRules.Tests.Execution
         }
 
         [Fact]
-        public void DescriptionKey_Set_AfterCompile_Throws()
-        {
-            var rule = new Rule
-            {
-                Expression = "x > 0",
-                IsActive = true
-            };
-
-            var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
-
-            Action act = () => rule.DescriptionKey = "rule.test";
-
-            act.Should().Throw<RuleCompilationException>();
-        }
-
-        [Fact]
         public void Execute_ResultContainsLocalizedDescription()
         {
             var rule = new Rule
@@ -134,9 +117,9 @@ namespace RoslynRules.Tests.Execution
             };
 
             var parameters = new RuleParameter("x", typeof(int), 25);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.RuleDescription.Should().Be("Vérification adulte");
         }
@@ -152,9 +135,9 @@ namespace RoslynRules.Tests.Execution
             };
 
             var parameters = new RuleParameter("x", typeof(int), 25);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.RuleDescription.Should().Be("Age check");
         }

@@ -1,43 +1,29 @@
 using RoslynRules.Exceptions;
-using RoslynRules.Execution;
+using RoslynRules.Models;
 using RoslynRules.Profiling;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace RoslynRules.Models
+namespace RoslynRules.Execution
 {
-    public sealed partial class Rule
+    internal sealed partial class CompiledRule
     {
         // ==================== EXECUTION ====================
 
         /// <summary>
         /// Executes the rule bottom-up: children first, then Expression, then Action.
-        /// Returns a RuleResult indicating success or failure.
-        /// For async expressions, use ExecuteAsync.
-        /// Fires logging events if Logger is set.
         /// </summary>
+        /// <param name="context">Results of the rules that already ran. Null when no rule looks at them.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
-        /// <returns>Result of the rule evaluation.</returns>
-        public RuleResult Execute(RuleParameter parameter)
-            => ExecuteWithContext(null, parameter);
-
-        /// <summary>
-        /// Executes the rule with access to dependency results via a RuleContext.
-        /// The context provides access to the outputs of rules this rule depends on.
-        /// </summary>
-        /// <param name="context">Context containing results of previously executed rules.</param>
-        /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
-        /// <returns>Result of the rule evaluation.</returns>
-        public RuleResult ExecuteWithContext(RuleContext? context, RuleParameter parameter)
+        public RuleResult Execute(RuleContext? context, RuleParameter parameter)
         {
             if (context?.Profiler is not { } profiler)
                 return ExecuteAndRecord(context, parameter, null);
 
-            var invocation = profiler.Begin(this);
+            var invocation = profiler.Begin(Source);
             try
             {
                 var result = ExecuteAndRecord(context, parameter, invocation);
@@ -63,7 +49,7 @@ namespace RoslynRules.Models
             if (TrySkipForFailedDependency(context, out var skipped))
                 return skipped;
 
-            var sw = Stopwatch.StartNew();
+            var start = Stopwatch.GetTimestamp();
             RuleResult result;
             Exception? exception = null;
 
@@ -78,30 +64,52 @@ namespace RoslynRules.Models
             catch (Exception ex)
             {
                 exception = ex;
-                result = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, Exception: ex);
+                result = Result(false, exception: ex);
             }
 
-            sw.Stop();
-
-            // Record metrics
-            var failed = exception != null || !result.Success;
-            _metrics.Record(sw.Elapsed.Ticks, failed);
-
-            LogExecuted(new RuleExecutedEvent
-            {
-                RuleId = Id,
-                RuleDescription = GetLocalizedDescription(),
-                IsActive = IsActive,
-                Success = result.Success,
-                ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-                Exception = exception
-            });
+            Record(result, exception, Stopwatch.GetElapsedTime(start));
 
             // Store result in context for dependent rules
             context?.StoreResult(Id, result);
 
             return result;
         }
+
+        private void Record(RuleResult result, Exception? exception, TimeSpan elapsed)
+        {
+            Source.RecordMetrics(elapsed.Ticks, failed: exception is not null || !result.Success);
+            Source.Logger?.LogRuleExecuted(new RuleExecutedEvent
+            {
+                RuleId = Id,
+                RuleDescription = result.RuleDescription,
+                IsActive = true,
+                Success = result.Success,
+                ElapsedMilliseconds = elapsed.TotalMilliseconds,
+                Exception = exception
+            });
+        }
+
+        /// <summary>
+        /// The result of a rule that was asked for by its id but is switched off. Nothing runs, so it did
+        /// not succeed either.
+        /// </summary>
+        public RuleResult SkipInactive() => SkipInactive(Source);
+
+        public static RuleResult SkipInactive(Rule rule)
+        {
+            var result = new RuleResult(false, rule.Id, rule.GetLocalizedDescription(), IsActive: false);
+            rule.Logger?.LogRuleExecuted(new RuleExecutedEvent
+            {
+                RuleId = rule.Id,
+                RuleDescription = result.RuleDescription,
+                IsActive = false
+            });
+            return result;
+        }
+
+        private RuleResult Result(bool success, object? value = null, Exception? exception = null,
+            IReadOnlyList<RuleResult>? childResults = null, Guid? skippedBy = null)
+            => new(success, Id, Source.GetLocalizedDescription(), true, value, exception, childResults, skippedBy);
 
         /// <summary>
         /// Skips this rule when the rule it depends on ran in the same context and did not succeed.
@@ -111,12 +119,12 @@ namespace RoslynRules.Models
         private bool TrySkipForFailedDependency(RuleContext? context, out RuleResult skipped)
         {
             skipped = default;
-            if (!IsActive || context is null || DependsOnRuleId is not { } dependencyId ||
+            if (context is null || DependsOnRuleId is not { } dependencyId ||
                 context.GetResult(dependencyId) is not { Success: false })
                 return false;
 
-            skipped = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, SkippedByRuleId: dependencyId);
-            Logger?.LogRuleSkippedByDependency(skipped);
+            skipped = Result(false, skippedBy: dependencyId);
+            Source.Logger?.LogRuleSkippedByDependency(skipped);
             context.StoreResult(Id, skipped);
             return true;
         }
@@ -125,27 +133,20 @@ namespace RoslynRules.Models
         /// Core execution logic without logging overhead.
         /// Enforces per-rule timeout if configured.
         /// Fires OnRuleExecuting and OnRuleExecuted lifecycle events, including when evaluation throws.
-        /// Exceptions propagate naturally — caught by ExecuteWithContext for logging.
+        /// Exceptions propagate naturally — caught by ExecuteAndRecord for logging.
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
         /// <param name="invocation">The invocation being profiled, or null.</param>
         private RuleResult ExecuteCore(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation)
         {
-            if (!IsActive)
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive);
-
-            if (_compiledExpression == null && _compiledAction == null && !ChildRules.Any())
-                throw new NotCompiledException(Id);
-
-            // Validate execute-time parameter matches compile-time schema.
-            ValidateExecutionParameters(parameter);
+            CheckCanRun(parameter);
 
             // Check cache first
-            if (CacheDuration.HasValue)
+            if (Cache is not null)
             {
-                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
-                if (_resultCache.TryGet(cacheKey, out var cachedResult))
+                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
+                if (Cache.TryGet(cacheKey, out var cachedResult))
                 {
                     if (invocation is not null)
                         invocation.Outcome = RuleOutcome.Cached;
@@ -153,13 +154,10 @@ namespace RoslynRules.Models
                 }
             }
 
-            var sw = Stopwatch.StartNew();
+            var start = Stopwatch.GetTimestamp();
 
-            // Fire OnRuleExecuting event
-            var executingArgs = new RuleExecutingEventArgs(this, parameter);
-            OnRuleExecuting?.Invoke(this, executingArgs);
-            if (executingArgs.Cancel)
-                return CompleteCancelled(executingArgs, sw, invocation);
+            if (Source.RaiseExecuting(parameter) is { Cancel: true } cancelled)
+                return CompleteCancelled(cancelled, start, invocation);
 
             RuleResult result;
             try
@@ -170,18 +168,18 @@ namespace RoslynRules.Models
             }
             catch (Exception ex)
             {
-                RaiseExecutedWithException(ex, sw);
+                RaiseExecutedWithException(ex, start);
                 throw;
             }
 
-            CompleteEvaluated(result, parameter, sw);
+            CompleteEvaluated(result, parameter, start);
             return result;
         }
 
         /// <summary>
         /// Runs the rule on a worker thread and abandons it if the timeout elapses first.
         /// NOTE: This blocks a thread-pool thread. For production use with timeouts,
-        /// prefer ExecuteAsync() which uses cooperative cancellation without blocking.
+        /// prefer the async methods, which use cooperative cancellation without blocking.
         /// </summary>
         private RuleResult ExecuteWithTimeout(RuleContext? context, RuleParameter parameter, TimeSpan timeout)
         {
@@ -203,34 +201,30 @@ namespace RoslynRules.Models
         /// Completes a rule skipped via <see cref="RuleExecutingEventArgs.Cancel"/>. The result is
         /// deliberately not cached: nothing was evaluated, so a later run must evaluate the rule.
         /// </summary>
-        private RuleResult CompleteCancelled(RuleExecutingEventArgs executingArgs, Stopwatch sw, RuleInvocation? invocation)
+        private RuleResult CompleteCancelled(RuleExecutingEventArgs executingArgs, long start, RuleInvocation? invocation)
         {
             if (invocation is not null)
                 invocation.Outcome = RuleOutcome.Cancelled;
 
-            var result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, Value: null,
-                ChildResults: new List<RuleResult>(),
-                Exception: executingArgs.CancelReason != null
-                    ? new OperationCanceledException(executingArgs.CancelReason)
-                    : null);
+            var result = Result(true, exception: executingArgs.CancelReason != null
+                ? new OperationCanceledException(executingArgs.CancelReason)
+                : null);
 
-            sw.Stop();
-            OnRuleExecuted?.Invoke(this, new RuleExecutedEventArgs(this, result, sw.Elapsed));
+            Source.RaiseExecuted(result, start);
             return result;
         }
 
         /// <summary>
         /// Fires OnRuleExecuted for an evaluated rule and caches the result if caching is enabled.
         /// </summary>
-        private void CompleteEvaluated(RuleResult result, RuleParameter parameter, Stopwatch sw)
+        private void CompleteEvaluated(RuleResult result, RuleParameter parameter, long start)
         {
-            sw.Stop();
-            OnRuleExecuted?.Invoke(this, new RuleExecutedEventArgs(this, result, sw.Elapsed));
+            Source.RaiseExecuted(result, start);
 
-            if (CacheDuration.HasValue)
+            if (Cache is not null)
             {
-                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
-                _resultCache.Set(cacheKey, result, CacheDuration.Value);
+                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
+                Cache.Set(cacheKey, result, CacheDuration!.Value);
             }
         }
 
@@ -238,34 +232,34 @@ namespace RoslynRules.Models
         /// Fires OnRuleExecuted for a rule whose evaluation threw, so every OnRuleExecuting
         /// is paired with an OnRuleExecuted.
         /// </summary>
-        private void RaiseExecutedWithException(Exception exception, Stopwatch sw)
+        private void RaiseExecutedWithException(Exception exception, long start)
         {
-            sw.Stop();
-            var result = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, Exception: exception);
-            OnRuleExecuted?.Invoke(this, new RuleExecutedEventArgs(this, result, sw.Elapsed, exception));
+            var result = Result(false, exception: exception);
+            Source.RaiseExecuted(result, start, exception);
         }
 
         /// <summary>
-        /// Validates that execution-time parameters match the compile-time schema.
-        /// Checks parameter count, name match, and type compatibility.
+        /// Checks that there is something to run and that the parameter is the one the rule was compiled for.
         /// </summary>
         /// <param name="parameter">Runtime parameter passed to Execute.</param>
-        /// <exception cref="RuleValidationException">Thrown when the parameter name or type does not match the compile-time schema.</exception>
-        private void ValidateExecutionParameters(RuleParameter parameter)
+        /// <exception cref="NotCompiledException">Thrown when the rule has nothing to run.</exception>
+        /// <exception cref="RuleValidationException">Thrown when the parameter name or type does not match.</exception>
+        private void CheckCanRun(RuleParameter parameter)
         {
-            // Skip validation if this rule has no compiled delegate (e.g., only child rules).
-            if (_compiledParameter is null)
-                return;
+            if (Expression is null && Action is null && !HasAnyChildren)
+                throw new NotCompiledException(Id);
 
-            var compiled = _compiledParameter;
+            // Nothing to check for a rule that only groups child rules.
+            if (Parameter is not { } compiled)
+                return;
 
             // Validate name matches compile-time name.
             if (!string.Equals(parameter.Name, compiled.Name, StringComparison.Ordinal))
             {
                 throw new RuleValidationException(
-                    $"Parameter name mismatch for rule '{Description}' (Id: {Id}). " +
+                    $"Parameter name mismatch for rule '{Source.Description}' (Id: {Id}). " +
                     $"Expected parameter name '{compiled.Name}' (compiled), but received '{parameter.Name}'. " +
-                    "Ensure Execute() uses the same parameter name as Compile().");
+                    "All runs of a workflow use the same parameter; call Compile() to change it.");
             }
 
             // Validate type is assignable to compile-time type.
@@ -273,9 +267,10 @@ namespace RoslynRules.Models
             {
                 var valueTypeName = parameter.Value?.GetType()?.Name ?? "null";
                 throw new RuleValidationException(
-                    $"Parameter type mismatch for rule '{Description}' (Id: {Id}), parameter '{parameter.Name}'. " +
+                    $"Parameter type mismatch for rule '{Source.Description}' (Id: {Id}), parameter '{parameter.Name}'. " +
                     $"Expected type '{compiled.Type.Name}' (compiled), but received '{parameter.Type.Name}'. " +
-                    $"Value type '{valueTypeName}' is not assignable to '{compiled.Type.Name}'.");
+                    $"Value type '{valueTypeName}' is not assignable to '{compiled.Type.Name}'. " +
+                    "All runs of a workflow use the same parameter; call Compile() to change it.");
             }
         }
 
@@ -289,70 +284,58 @@ namespace RoslynRules.Models
             // Only materialized when there is a delegate to invoke — a parent rule with only
             // child rules has no compiled delegate.
             object? paramValue = null;
-            if (_compiledExpression != null || _compiledAction != null)
+            if (Expression != null || Action != null)
                 paramValue = parameter.Value;
 
             // Bottom-up: evaluate all active children first
-            var childResults = new List<RuleResult>();
-            foreach (var child in ChildRules.Where(r => r.IsActive))
+            var childResults = Children.Length > 0 ? new List<RuleResult>(Children.Length) : null;
+            foreach (var child in Children)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var childResult = child.ExecuteWithContext(context, parameter);
-                childResults.Add(childResult);
+                var childResult = child.Execute(context, parameter);
+                childResults!.Add(childResult);
                 if (!childResult.Success)
-                    return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
+                    return Result(false, childResults: childResults);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
             // Evaluate compiled Expression if present
-            if (_compiledExpression != null)
+            if (Expression != null)
             {
-                var exprResult = _compiledExpression.Invoke(paramValue);
+                var exprResult = Expression.Invoke(paramValue);
                 if (!(bool)exprResult!)
-                    return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
+                    return Result(false, childResults: childResults);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
             // Execute compiled Action if present
-            if (_compiledAction != null)
+            if (Action != null)
             {
-                var actionResult = _compiledAction.Invoke(paramValue);
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, actionResult, ChildResults: childResults);
+                var actionResult = Action.Invoke(paramValue);
+                return Result(true, actionResult, childResults: childResults);
             }
 
-            return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
+            return Result(true, childResults: childResults);
         }
 
         // ==================== ASYNC EXECUTION ====================
 
         /// <summary>
-        /// Executes the rule asynchronously. Supports async expressions containing await.
-        /// Children are executed sequentially (bottom-up dependency), but their internal
-        /// async operations are properly awaited.
-        /// Fires logging events if Logger is set.
+        /// Executes the rule asynchronously. Children are executed one after the other, and async code in
+        /// them, the Expression and the Action is properly awaited.
         /// </summary>
+        /// <param name="context">Results of the rules that already ran. Null when no rule looks at them.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
-        /// <returns>Task containing the rule evaluation result.</returns>
-        public Task<RuleResult> ExecuteAsync(RuleParameter parameter)
-            => ExecuteWithContextAsync(null, parameter);
-
-        /// <summary>
-        /// Executes the rule asynchronously with access to dependency results via a RuleContext.
-        /// The context provides access to the outputs of rules this rule depends on.
-        /// </summary>
-        /// <param name="context">Context containing results of previously executed rules.</param>
-        /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
-        /// <returns>Task containing the rule evaluation result.</returns>
-        public Task<RuleResult> ExecuteWithContextAsync(RuleContext? context, RuleParameter parameter)
+        public Task<RuleResult> ExecuteAsync(RuleContext? context, RuleParameter parameter)
             => context?.Profiler is { } profiler
                 ? ExecuteProfiledAsync(profiler, context, parameter)
                 : ExecuteAndRecordAsync(context, parameter, null);
 
         private async Task<RuleResult> ExecuteProfiledAsync(ProfilerSession profiler, RuleContext context, RuleParameter parameter)
         {
-            var invocation = profiler.Begin(this);
+            var invocation = profiler.Begin(Source);
             try
             {
                 var result = await ExecuteAndRecordAsync(context, parameter, invocation);
@@ -378,7 +361,7 @@ namespace RoslynRules.Models
             if (TrySkipForFailedDependency(context, out var skipped))
                 return skipped;
 
-            var sw = Stopwatch.StartNew();
+            var start = Stopwatch.GetTimestamp();
             RuleResult result;
             Exception? exception = null;
 
@@ -393,24 +376,10 @@ namespace RoslynRules.Models
             catch (Exception ex)
             {
                 exception = ex;
-                result = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, Exception: ex);
+                result = Result(false, exception: ex);
             }
 
-            sw.Stop();
-
-            // Record metrics
-            var failed = exception != null || !result.Success;
-            _metrics.Record(sw.Elapsed.Ticks, failed);
-
-            LogExecuted(new RuleExecutedEvent
-            {
-                RuleId = Id,
-                RuleDescription = GetLocalizedDescription(),
-                IsActive = IsActive,
-                Success = result.Success,
-                ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-                Exception = exception
-            });
+            Record(result, exception, Stopwatch.GetElapsedTime(start));
 
             // Store result in context for dependent rules
             context?.StoreResult(Id, result);
@@ -422,24 +391,20 @@ namespace RoslynRules.Models
         /// Core async execution logic without logging overhead.
         /// Enforces per-rule timeout if configured.
         /// Fires OnRuleExecuting and OnRuleExecuted lifecycle events, including when evaluation throws.
-        /// Exceptions propagate naturally — caught by ExecuteWithContextAsync for logging.
+        /// Exceptions propagate naturally — caught by ExecuteAndRecordAsync for logging.
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
         /// <param name="invocation">The invocation being profiled, or null.</param>
         private async Task<RuleResult> ExecuteCoreAsync(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation)
         {
-            if (!IsActive)
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive);
-
-            if (_compiledExpression == null && _compiledAction == null && !ChildRules.Any())
-                throw new NotCompiledException(Id);
+            CheckCanRun(parameter);
 
             // Check cache first
-            if (CacheDuration.HasValue)
+            if (Cache is not null)
             {
-                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
-                if (_resultCache.TryGet(cacheKey, out var cachedResult))
+                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
+                if (Cache.TryGet(cacheKey, out var cachedResult))
                 {
                     if (invocation is not null)
                         invocation.Outcome = RuleOutcome.Cached;
@@ -447,13 +412,10 @@ namespace RoslynRules.Models
                 }
             }
 
-            var sw = Stopwatch.StartNew();
+            var start = Stopwatch.GetTimestamp();
 
-            // Fire OnRuleExecuting event
-            var executingArgs = new RuleExecutingEventArgs(this, parameter);
-            OnRuleExecuting?.Invoke(this, executingArgs);
-            if (executingArgs.Cancel)
-                return CompleteCancelled(executingArgs, sw, invocation);
+            if (Source.RaiseExecuting(parameter) is { Cancel: true } cancelled)
+                return CompleteCancelled(cancelled, start, invocation);
 
             RuleResult result;
             try
@@ -475,11 +437,11 @@ namespace RoslynRules.Models
             }
             catch (Exception ex)
             {
-                RaiseExecutedWithException(ex, sw);
+                RaiseExecutedWithException(ex, start);
                 throw;
             }
 
-            CompleteEvaluated(result, parameter, sw);
+            CompleteEvaluated(result, parameter, start);
             return result;
         }
 
@@ -488,58 +450,49 @@ namespace RoslynRules.Models
         /// </summary>
         private async Task<RuleResult> ExecuteCoreAsyncInternal(RuleContext? context, RuleParameter parameter, CancellationToken cancellationToken)
         {
-            if (!IsActive)
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive);
-
-            if (_compiledExpression == null && _compiledAction == null && !ChildRules.Any())
-                throw new NotCompiledException(Id);
-
-            // Validate execute-time parameter matches compile-time schema.
-            ValidateExecutionParameters(parameter);
-
             // A rule takes exactly one parameter; pass its value straight to the delegate.
             // Only materialized when there is a delegate to invoke — a parent rule with only
             // child rules has no compiled delegate.
             object? paramValue = null;
-            if (_compiledExpression != null || _compiledAction != null)
+            if (Expression != null || Action != null)
                 paramValue = parameter.Value;
 
             // Bottom-up: evaluate all active children first (async)
-            var childResults = new List<RuleResult>();
-            foreach (var child in ChildRules.Where(r => r.IsActive))
+            var childResults = Children.Length > 0 ? new List<RuleResult>(Children.Length) : null;
+            foreach (var child in Children)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var childResult = await child.ExecuteWithContextAsync(context, parameter);
-                childResults.Add(childResult);
+                var childResult = await child.ExecuteAsync(context, parameter);
+                childResults!.Add(childResult);
                 if (!childResult.Success)
-                return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
+                    return Result(false, childResults: childResults);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
             // Evaluate compiled Expression if present
-            if (_compiledExpression != null)
+            if (Expression != null)
             {
-                var exprResult = _compiledExpression is CompiledAsyncDelegate asyncExpression
+                var exprResult = Expression is CompiledAsyncDelegate asyncExpression
                     ? await asyncExpression.InvokeAsync(paramValue)
-                    : _compiledExpression.Invoke(paramValue);
+                    : Expression.Invoke(paramValue);
 
                 if (!(bool)exprResult!)
-                return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
+                    return Result(false, childResults: childResults);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
             // Execute compiled Action if present
-            if (_compiledAction != null)
+            if (Action != null)
             {
-                var actionResult = _compiledAction is CompiledAsyncDelegate asyncAction
+                var actionResult = Action is CompiledAsyncDelegate asyncAction
                     ? await asyncAction.InvokeAsync(paramValue)
-                    : _compiledAction.Invoke(paramValue);
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, actionResult, ChildResults: childResults);
+                    : Action.Invoke(paramValue);
+                return Result(true, actionResult, childResults: childResults);
             }
 
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
+            return Result(true, childResults: childResults);
         }
     }
 }

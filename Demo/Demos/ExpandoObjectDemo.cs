@@ -21,10 +21,11 @@ public static class ExpandoObjectDemo
         };
 
         var compileParam = new RuleParameter("data", typeof(Dictionary<string, object>));
-        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { rule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("data", typeof(Dictionary<string, object>), data);
-        var result = rule.Execute(param);
+        var result = workflow.Execute(rule.Id, param);
         DemoRunner.PrintResult(result, "Dynamic score check");
 
         return Task.CompletedTask;

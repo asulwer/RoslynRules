@@ -37,9 +37,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = await rule.ExecuteAsync(_parameters);
+            var result = await rule.RunInWorkflowAsync(_parameters);
 
             result.Success.Should().BeTrue();
         }
@@ -54,9 +54,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = await rule.ExecuteAsync(_parameters);
+            var result = await rule.RunInWorkflowAsync(_parameters);
 
             result.Success.Should().BeFalse();
         }
@@ -72,9 +72,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = await rule.ExecuteAsync(_parameters);
+            var result = await rule.RunInWorkflowAsync(_parameters);
 
             result.Success.Should().BeTrue();
             var customer = (TestCustomer)_parameters.Value!;
@@ -100,9 +100,9 @@ namespace RoslynRules.Tests.Execution
 
             parent.ChildRules.Add(child);
 
-            parent.Compile(_compiler, _parameters, _namespaces);
+            parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = await parent.ExecuteAsync(_parameters);
+            var result = await parent.RunInWorkflowAsync(_parameters);
 
             result.Success.Should().BeTrue();
             result.ChildResults.Should().HaveCount(1);
@@ -119,9 +119,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = await rule.ExecuteAsync(_parameters);
+            var result = await rule.RunInWorkflowAsync(_parameters);
 
             result.Success.Should().BeFalse();
             result.Exception.Should().NotBeNull();
@@ -139,8 +139,8 @@ namespace RoslynRules.Tests.Execution
                 Logger = logger
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
+            rule.RunInWorkflow(_parameters);
 
             logger.LogMessages.Should().ContainSingle();
             logger.LogMessages[0].Should().Contain("Logged rule");
@@ -159,8 +159,8 @@ namespace RoslynRules.Tests.Execution
                 Logger = logger
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
+            rule.RunInWorkflow(_parameters);
 
             logger.LogMessages.Should().ContainSingle();
             logger.LogMessages[0].Should().Contain("Failing rule");
@@ -179,8 +179,8 @@ namespace RoslynRules.Tests.Execution
                 Logger = logger
             };
 
-            rule.Compile(_compiler, _parameters, _namespaces);
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
+            rule.RunInWorkflow(_parameters);
 
             logger.LogMessages.Should().ContainSingle();
             logger.LogMessages[0].Should().Contain("Error rule");

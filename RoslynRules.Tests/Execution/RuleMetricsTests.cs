@@ -37,9 +37,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            rule.Execute(parameters);
+            rule.RunInWorkflow(parameters);
 
             rule.Metrics.EvalCount.Should().Be(1);
             rule.Metrics.FailureCount.Should().Be(0);
@@ -55,9 +55,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), -1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            rule.Execute(parameters);
+            rule.RunInWorkflow(parameters);
 
             rule.Metrics.EvalCount.Should().Be(1);
             rule.Metrics.FailureCount.Should().Be(1);
@@ -73,11 +73,11 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            rule.Execute(parameters); // success
-            rule.Execute(parameters); // success
-            rule.Execute(parameters); // success
+            rule.RunInWorkflow(parameters); // success
+            rule.RunInWorkflow(parameters); // success
+            rule.RunInWorkflow(parameters); // success
 
             rule.Metrics.EvalCount.Should().Be(3);
             rule.Metrics.FailureCount.Should().Be(0);
@@ -93,11 +93,11 @@ namespace RoslynRules.Tests.Execution
             };
             var goodParams = new RuleParameter("x", typeof(int), 1);
             var badParams = new RuleParameter("x", typeof(int), -1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), goodParams);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), goodParams);
 
-            rule.Execute(goodParams); // success
-            rule.Execute(goodParams); // success
-            rule.Execute(badParams);  // failure
+            rule.RunInWorkflow(goodParams); // success
+            rule.RunInWorkflow(goodParams); // success
+            rule.RunInWorkflow(badParams);  // failure
 
             rule.Metrics.EvalCount.Should().Be(3);
             rule.Metrics.FailureCount.Should().Be(1);
@@ -113,10 +113,10 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             var before = DateTime.UtcNow.AddSeconds(-1);
-            rule.Execute(parameters);
+            rule.RunInWorkflow(parameters);
             var after = DateTime.UtcNow.AddSeconds(1);
 
             rule.Metrics.LastExecuted.Should().NotBeNull();
@@ -133,9 +133,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            rule.Execute(parameters);
+            rule.RunInWorkflow(parameters);
 
             rule.Metrics.AverageExecutionTimeMs.Should().BeGreaterThan(0);
         }
@@ -151,10 +151,10 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
             var wallClock = System.Diagnostics.Stopwatch.StartNew();
-            rule.Execute(parameters);
+            rule.RunInWorkflow(parameters);
             wallClock.Stop();
 
             rule.Metrics.AverageExecutionTimeMs.Should()
@@ -170,9 +170,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            rule.Execute(parameters);
+            rule.RunInWorkflow(parameters);
             rule.ClearCache();
 
             rule.Metrics.EvalCount.Should().Be(0);
@@ -189,9 +189,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            await rule.ExecuteAsync(parameters);
+            await rule.RunInWorkflowAsync(parameters);
 
             rule.Metrics.EvalCount.Should().Be(1);
         }
@@ -205,9 +205,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), -1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            await rule.ExecuteAsync(parameters);
+            await rule.RunInWorkflowAsync(parameters);
 
             rule.Metrics.FailureCount.Should().Be(1);
         }
@@ -221,9 +221,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
             var parameters = new RuleParameter("x", typeof(int), 1);
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
 
-            Parallel.For(0, 100, _ => rule.Execute(parameters));
+            Parallel.For(0, 100, _ => rule.RunInWorkflow(parameters));
 
             rule.Metrics.EvalCount.Should().Be(100);
             rule.Metrics.FailureCount.Should().Be(0);

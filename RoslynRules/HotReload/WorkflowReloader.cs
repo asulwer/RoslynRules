@@ -1,11 +1,8 @@
 using Microsoft.Extensions.Logging;
 using RoslynRules.Compiler;
 using RoslynRules.Models;
-using RoslynRules.Snapshots;
 using System;
 using System.IO;
-using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace RoslynRules.HotReload
@@ -14,7 +11,7 @@ namespace RoslynRules.HotReload
     /// Serves a compiled workflow from a rules file and replaces it when the file changes,
     /// without restarting the process.
     /// <para>
-    /// A reload builds a new workflow and swaps it in atomically; the old one is never modified, so
+    /// A reload builds a new workflow and swaps it in atomically; the old one is left as it was, so
     /// executions already in progress finish against the version they started with. If the changed
     /// file cannot be loaded, validated or compiled, the last good workflow keeps being served.
     /// </para>
@@ -41,14 +38,14 @@ namespace RoslynRules.HotReload
         private readonly object _signal = new();
         private bool _changePending; // guarded by _signal
         private readonly FileSystemWatcher _watcher;
-        private volatile CompiledWorkflow _current;
+        private volatile Workflow _current;
         private volatile bool _disposed;
 
         /// <summary>
         /// The workflow currently being served. Always compiled and valid. Read it once per unit of
         /// work if several calls must see the same version. Remains usable after disposal.
         /// </summary>
-        public CompiledWorkflow Current => _current;
+        public Workflow Current => _current;
 
         /// <summary>
         /// Fired after a changed file was swapped in. File changes raise it on a background thread.
@@ -213,7 +210,7 @@ namespace RoslynRules.HotReload
 
         private bool TryReload()
         {
-            CompiledWorkflow next, previous;
+            Workflow next, previous;
             try
             {
                 lock (_reloadLock)
@@ -247,28 +244,20 @@ namespace RoslynRules.HotReload
             return true;
         }
 
-        private CompiledWorkflow Load()
+        private Workflow Load()
         {
             var workflow = LoadWithRetry()
                 ?? throw new InvalidOperationException($"The loader returned null for rules file '{_path}'.");
 
-            // Compiling the live instance again would modify it while it is executing.
-            if (ReferenceEquals(workflow, _current?.Workflow))
+            // Changes to the live instance would be used before they are validated here.
+            if (ReferenceEquals(workflow, _current))
                 throw new InvalidOperationException("The loader must return a new workflow each time it is called.");
 
             workflow.Validate();
 
-            try
-            {
-                // Validation only checks syntax; errors such as an unknown property surface here.
-                return CompiledWorkflow.Compile(workflow, _parameter, _additionalNamespaces, _referenceProvider);
-            }
-            catch (TargetInvocationException ex) when (ex.InnerException is not null)
-            {
-                // Expressions are compiled via reflection; surface the actual compiler error.
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;
-            }
+            // Validation only checks syntax; errors such as an unknown property surface here.
+            workflow.Compile(_parameter, _additionalNamespaces, _referenceProvider);
+            return workflow;
         }
 
         /// <summary>

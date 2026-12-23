@@ -30,7 +30,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             bool executingFired = false;
             rule.OnRuleExecuting += (sender, args) =>
@@ -41,7 +41,7 @@ namespace RoslynRules.Tests.Execution
                 args.Cancel.Should().BeFalse();
             };
 
-            rule.Execute(_parameters);
+            rule.RunInWorkflow(_parameters);
 
             executingFired.Should().BeTrue();
         }
@@ -57,7 +57,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             bool executedFired = false;
             rule.OnRuleExecuted += (sender, args) =>
@@ -70,7 +70,7 @@ namespace RoslynRules.Tests.Execution
                 args.Exception.Should().BeNull();
             };
 
-            rule.Execute(_parameters);
+            rule.RunInWorkflow(_parameters);
 
             executedFired.Should().BeTrue();
         }
@@ -86,7 +86,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             bool executedFired = false;
             rule.OnRuleExecuting += (sender, args) =>
@@ -103,7 +103,7 @@ namespace RoslynRules.Tests.Execution
                 args.Result.Exception.Should().BeOfType<OperationCanceledException>();
             };
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
             result.Success.Should().BeTrue();
             executedFired.Should().BeTrue();
@@ -120,7 +120,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             bool executedFired = false;
             rule.OnRuleExecuted += (sender, args) =>
@@ -130,7 +130,7 @@ namespace RoslynRules.Tests.Execution
                 args.Exception.Should().BeNull();
             };
 
-            rule.Execute(_parameters);
+            rule.RunInWorkflow(_parameters);
 
             executedFired.Should().BeTrue();
         }
@@ -146,12 +146,12 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             RuleExecutedEventArgs? captured = null;
             rule.OnRuleExecuted += (sender, args) => captured = args;
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
             captured.Should().NotBeNull();
             captured!.Exception.Should().BeOfType<DivideByZeroException>();
@@ -171,12 +171,12 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             RuleExecutedEventArgs? captured = null;
             rule.OnRuleExecuted += (sender, args) => captured = args;
 
-            var result = await rule.ExecuteAsync(_parameters);
+            var result = await rule.RunInWorkflowAsync(_parameters);
 
             captured.Should().NotBeNull();
             captured!.Exception.Should().BeOfType<DivideByZeroException>();
@@ -195,7 +195,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             bool executingFired = false;
             rule.OnRuleExecuting += (sender, args) =>
@@ -203,7 +203,7 @@ namespace RoslynRules.Tests.Execution
                 executingFired = true;
             };
 
-            await rule.ExecuteAsync(_parameters);
+            await rule.RunInWorkflowAsync(_parameters);
 
             executingFired.Should().BeTrue();
         }
@@ -219,7 +219,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             bool executedFired = false;
             rule.OnRuleExecuted += (sender, args) =>
@@ -228,7 +228,7 @@ namespace RoslynRules.Tests.Execution
                 args.Result.Success.Should().BeTrue();
             };
 
-            await rule.ExecuteAsync(_parameters);
+            await rule.RunInWorkflowAsync(_parameters);
 
             executedFired.Should().BeTrue();
         }
@@ -244,9 +244,9 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var act = () => rule.Execute(_parameters);
+            var act = () => rule.RunInWorkflow(_parameters);
             act.Should().NotThrow();
         }
 
@@ -270,7 +270,7 @@ namespace RoslynRules.Tests.Execution
             parent.ChildRules.Add(child);
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            parent.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            parent.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
             int childExecutingCount = 0;
             int childExecutedCount = 0;
@@ -282,7 +282,7 @@ namespace RoslynRules.Tests.Execution
             parent.OnRuleExecuting += (s, e) => parentExecutingCount++;
             parent.OnRuleExecuted += (s, e) => parentExecutedCount++;
 
-            parent.Execute(_parameters);
+            parent.RunInWorkflow(_parameters);
 
             childExecutingCount.Should().Be(1);
             childExecutedCount.Should().Be(1);

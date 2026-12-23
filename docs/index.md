@@ -27,7 +27,7 @@ High-performance .NET rules engine with Roslyn compilation, typed delegates, and
     <tr><td><strong>Roslyn Compilation</strong></td><td>Expressions compile to IL once, execute as native code</td></tr>
     <tr><td><strong>Typed Delegates</strong></td><td>Each rule takes one parameter and invokes <code>Func&lt;T,R&gt;</code> directly — no <code>DynamicInvoke</code> overhead</td></tr>
     <tr><td><strong>Single Parameter</strong></td><td>One input, one output — no array allocation per call</td></tr>
-    <tr><td><strong>Immutable Rules</strong></td><td>Lock after compile — zero thread contention</td></tr>
+    <tr><td><strong>Compiled Versions</strong></td><td>Runs use an unchangeable compiled version — edit rules at any time, zero thread contention</td></tr>
     <tr><td><strong>Parallel Execution</strong></td><td><code>Parallel.For</code> for independent rule evaluation</td></tr>
   </tbody>
 </table>
@@ -48,7 +48,7 @@ JSON serialization for workflows and rules. See [JSON Serialization](api/json-se
 
 ## EF Core Integration Note
 
-<code>Rule</code> is <code>sealed</code> to enforce immutability after compilation. This prevents EF Core lazy loading proxies from working (proxies require subclassing). Use <strong>eager loading</strong> (<code>Include</code>/<code>ThenInclude</code>) or <strong>explicit loading</strong> (<code>Load()</code>) instead. See the <a href="examples/ef-serialization.md">EF Core example</a>.
+<code>Rule</code> is <code>sealed</code>. This prevents EF Core lazy loading proxies from working (proxies require subclassing). Use <strong>eager loading</strong> (<code>Include</code>/<code>ThenInclude</code>) or <strong>explicit loading</strong> (<code>Load()</code>) instead. See the <a href="examples/ef-serialization.md">EF Core example</a>.
 
 ## When to Use Which Execution Mode
 
@@ -105,9 +105,7 @@ services.AddSingleton<IRuleEngine, Workflow>();
 | <a href="api/rule-visualization.html">Visualization</a> | DOT/Mermaid dependency graphs |
 | <a href="api/rule-metrics.html">Metrics</a> | Eval count, avg time, failure rate |
 | <a href="api/workflow.html">Workflow</a> | Execution modes, parallel, async |
-| <a href="api/rulecontext.html">RuleContext</a> | Dependency result access |
 | <a href="api/iruleengine.html">IRuleEngine</a> | DI registration, mocking |
-| <a href="api/rulebatch.html">RuleBatch</a> | Batch evaluation |
 | <a href="api/expressioncompiler.html">ExpressionCompiler</a> | Compile API, ALC recycling |
 | <a href="api/delegate-types.html">Delegate Types</a> | Supported signatures |
 | <a href="api/json-serialization.html">JSON</a> | Serialize/deserialize |

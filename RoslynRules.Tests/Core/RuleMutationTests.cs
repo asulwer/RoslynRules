@@ -7,7 +7,7 @@ using Xunit;
 namespace RoslynRules.Tests.Core
 {
     /// <summary>
-    /// Tests for Rule mutation guards and edge cases.
+    /// Edge cases for changing and nesting rules.
     /// </summary>
     public class RuleMutationTests
     {
@@ -24,22 +24,6 @@ namespace RoslynRules.Tests.Core
         }
 
         [Fact]
-        public void Compile_MutateIsActive_Throws()
-        {
-            var rule = new Rule
-            {
-                Description = "Test",
-                Expression = "true",
-                IsActive = true
-            };
-
-                        rule.Compile(_compiler, _parameters, _namespaces);
-
-            var act = () => rule.IsActive = false;
-            act.Should().Throw<RuleCompilationException>();
-        }
-
-        [Fact]
         public void Execute_ExpressionFalseWithAction_ActionNotRun()
         {
             var rule = new Rule
@@ -50,16 +34,16 @@ namespace RoslynRules.Tests.Core
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, _parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
             result.Success.Should().BeFalse();
             ((TestCustomer)_parameters.Value!).IsAdult.Should().BeFalse();
         }
 
         [Fact]
-        public void Validate_CircularReferenceDeep_Throws()
+        public void AddChild_CircularReferenceDeep_Throws()
         {
             var root = new Rule { Description = "Root", Expression = "true", IsActive = true };
             var a = new Rule { Description = "A", Expression = "true", IsActive = true };
@@ -69,9 +53,8 @@ namespace RoslynRules.Tests.Core
             root.ChildRules.Add(a);
             a.ChildRules.Add(b);
             b.ChildRules.Add(c);
-            c.ChildRules.Add(a); // Cycle: a -> b -> c -> a
 
-            var act = () => root.Validate();
+            var act = () => c.ChildRules.Add(a); // Cycle: a -> b -> c -> a
             act.Should().Throw<CircularReferenceException>();
         }
 
@@ -94,9 +77,9 @@ namespace RoslynRules.Tests.Core
 
             parent.ChildRules.Add(child);
 
-                        parent.Compile(_compiler, _parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeFalse();
             result.ChildResults.Should().HaveCount(1);

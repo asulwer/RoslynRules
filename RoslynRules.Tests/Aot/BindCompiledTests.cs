@@ -12,8 +12,7 @@ using Xunit;
 namespace RoslynRules.Tests.Aot
 {
     /// <summary>
-    /// Validates the AOT binding path (<see cref="Rule.BindCompiled"/> /
-    /// <see cref="Workflow.BindCompiled"/>): rules execute from pre-built, reflection-free
+    /// Validates the AOT binding path (<see cref="Workflow.BindCompiled"/>): rules execute from pre-built, reflection-free
     /// invokers without any Roslyn compilation. The invokers here are hand-written to stand in
     /// for what the source generator will emit.
     /// </summary>
@@ -43,10 +42,10 @@ namespace RoslynRules.Tests.Aot
                 Expression = v => (int)v! > 0
             });
 
-            rule.BindCompiled(provider);
+            rule.BindInWorkflow(provider);
 
-            rule.Execute(new RuleParameter("x", typeof(int), 5)).Success.Should().BeTrue();
-            rule.Execute(new RuleParameter("x", typeof(int), -3)).Success.Should().BeFalse();
+            rule.RunInWorkflow(new RuleParameter("x", typeof(int), 5)).Success.Should().BeTrue();
+            rule.RunInWorkflow(new RuleParameter("x", typeof(int), -3)).Success.Should().BeFalse();
         }
 
         [Fact]
@@ -59,9 +58,9 @@ namespace RoslynRules.Tests.Aot
                 Action = v => (object)((int)v! * 2)
             });
 
-            rule.BindCompiled(provider);
+            rule.BindInWorkflow(provider);
 
-            var result = rule.Execute(new RuleParameter("x", typeof(int), 21));
+            var result = rule.RunInWorkflow(new RuleParameter("x", typeof(int), 21));
             result.Success.Should().BeTrue();
             result.Value.Should().Be(42);
         }
@@ -80,10 +79,10 @@ namespace RoslynRules.Tests.Aot
                 }
             });
 
-            rule.BindCompiled(provider);
+            rule.BindInWorkflow(provider);
 
-            (await rule.ExecuteAsync(new RuleParameter("x", typeof(int), 7))).Success.Should().BeTrue();
-            (await rule.ExecuteAsync(new RuleParameter("x", typeof(int), 0))).Success.Should().BeFalse();
+            (await rule.RunInWorkflowAsync(new RuleParameter("x", typeof(int), 7))).Success.Should().BeTrue();
+            (await rule.RunInWorkflowAsync(new RuleParameter("x", typeof(int), 0))).Success.Should().BeFalse();
         }
 
         [Fact]
@@ -105,11 +104,11 @@ namespace RoslynRules.Tests.Aot
                     Expression = v => (int)v! < 100
                 });
 
-            parent.BindCompiled(provider);
+            parent.BindInWorkflow(provider);
 
-            parent.Execute(new RuleParameter("x", typeof(int), 50)).Success.Should().BeTrue();
+            parent.RunInWorkflow(new RuleParameter("x", typeof(int), 50)).Success.Should().BeTrue();
             // Child fails (>= 100) → parent fails.
-            parent.Execute(new RuleParameter("x", typeof(int), 150)).Success.Should().BeFalse();
+            parent.RunInWorkflow(new RuleParameter("x", typeof(int), 150)).Success.Should().BeFalse();
         }
 
         [Fact]
@@ -140,34 +139,17 @@ namespace RoslynRules.Tests.Aot
                 Expression = v => { var p = (Point)v!; return p.X + p.Y > 5; }
             });
 
-            rule.BindCompiled(provider);
+            rule.BindInWorkflow(provider);
 
-            rule.Execute(new RuleParameter("p", typeof(Point), new Point { X = 3, Y = 4 })).Success.Should().BeTrue();
-            rule.Execute(new RuleParameter("p", typeof(Point), new Point { X = 1, Y = 1 })).Success.Should().BeFalse();
-        }
-
-        [Fact]
-        public void BindCompiled_LocksRuleAfterBinding()
-        {
-            var rule = new Rule { Description = "locked", Expression = "x > 0" };
-            var provider = new DictionaryProvider().Add(rule.Id, new CompiledRuleBinding
-            {
-                Parameter = new RuleParameter("x", typeof(int)),
-                Expression = v => (int)v! > 0
-            });
-
-            rule.BindCompiled(provider);
-
-            // Mutating after binding must throw, exactly as after Compile().
-            var act = () => rule.Expression = "x < 0";
-            act.Should().Throw<RuleCompilationException>();
+            rule.RunInWorkflow(new RuleParameter("p", typeof(Point), new Point { X = 3, Y = 4 })).Success.Should().BeTrue();
+            rule.RunInWorkflow(new RuleParameter("p", typeof(Point), new Point { X = 1, Y = 1 })).Success.Should().BeFalse();
         }
 
         [Fact]
         public void BindCompiled_NullProvider_Throws()
         {
             var rule = new Rule { Description = "r", Expression = "x > 0" };
-            var act = () => rule.BindCompiled(null!);
+            var act = () => rule.BindInWorkflow(null!);
             act.Should().Throw<ArgumentNullException>();
         }
 

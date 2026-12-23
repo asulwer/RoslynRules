@@ -35,9 +35,9 @@ namespace RoslynRules.Profiling
 
         /// <summary>
         /// Starts recording a workflow. Applies to every <c>Execute*</c> call that begins while the
-        /// session is active. Rules run outside a workflow, directly or in a <c>RuleBatch</c>, are not recorded.
+        /// session is active.
         /// </summary>
-        /// <param name="workflow">The workflow to profile. For a <c>CompiledWorkflow</c>, pass its <c>Workflow</c>.</param>
+        /// <param name="workflow">The workflow to profile.</param>
         /// <exception cref="InvalidOperationException">Thrown when the workflow already has an active session.</exception>
         public static ProfilerSession Start(Workflow workflow)
         {

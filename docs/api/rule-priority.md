@@ -49,9 +49,8 @@ var results = workflow.Execute(parameters);
 
 ## Notes
 
-- Priority is **immutable after `Compile()`**
-- Works in `Workflow` and `RuleBatch`
-- Only affects order within the same container; dependencies still execute first
+- Changing the priority takes effect on the next run
+- Only affects top-level rules; dependencies still execute first
 
 ---
 

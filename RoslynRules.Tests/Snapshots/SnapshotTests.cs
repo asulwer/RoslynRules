@@ -268,17 +268,15 @@ public class SnapshotTests
             }
         };
 
-        // Compile with no parameters (expression is just "true")
-        var param = new RuleParameter("x", typeof(int), 1);
-        var compiled = CompiledWorkflow.Compile(workflow, param);
-        var snapshot = SnapshotManager.CreateSnapshot(compiled);
+        workflow.Compile(new RuleParameter("x", typeof(int), 1));
+        var snapshot = SnapshotManager.CreateSnapshot(workflow);
 
         snapshot.Description.Should().Be("Snapshot Manager Test");
         snapshot.Rules.Should().HaveCount(1);
     }
 
     [Fact]
-    public void CompiledWorkflow_Compile_WithInactiveRule_SkipsIt()
+    public void Compile_WithInactiveRule_SkipsItButKeepsItInTheSnapshot()
     {
         var workflow = new Workflow
         {
@@ -289,11 +287,11 @@ public class SnapshotTests
             }
         };
 
-        var compiled = CompiledWorkflow.Compile(workflow, new RuleParameter("x", typeof(int)));
+        workflow.Compile(new RuleParameter("x", typeof(int)));
 
-        compiled.Execute(new RuleParameter("x", typeof(int), 1))
+        workflow.Execute(new RuleParameter("x", typeof(int), 1))
             .Should().ContainSingle().Which.RuleDescription.Should().Be("On");
-        compiled.ToSnapshot().Rules.Should().HaveCount(2, "inactive rules are still part of the definition");
+        SnapshotManager.CreateSnapshot(workflow).Rules.Should().HaveCount(2, "inactive rules are still part of the definition");
     }
 
     [Fact]
@@ -686,10 +684,10 @@ public class SnapshotTests
         };
 
         var param = new RuleParameter("x", typeof(int), 1);
-        var compiled = CompiledWorkflow.Compile(workflow, param);
+        workflow.Compile(param);
 
-        // Step 2: Create snapshot (JIT - uses reflection)
-        var snapshot = compiled.ToSnapshot();
+        // Step 2: Create snapshot (AOT-safe)
+        var snapshot = SnapshotManager.CreateSnapshot(workflow);
 
         // Step 3: Serialize to JSON (AOT-safe)
         var serializer = new JsonSnapshotSerializer();
