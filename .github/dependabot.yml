@@ -15,3 +15,9 @@ updates:
       interval: "weekly"
     reviewers:
       - "asulwer"
+    ignore:
+      # The source generator must stay on an old Roslyn, or it stops loading for anyone on an older
+      # SDK (CS9057). Dependabot cannot exempt only that project, so the core library's reference
+      # to this package has to be updated by hand. Security updates are not affected.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]

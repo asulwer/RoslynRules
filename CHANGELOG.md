@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.23] - 2026-12-23
+
+### Breaking Changes
+
+- **A rule is now skipped when the rule it depends on does not succeed.** Previously `DependsOnRuleId` only controlled order and the dependent always ran. A skipped rule still yields a result, with `Success = false` and the new `RuleResult.SkippedByRuleId` naming the dependency, and its own dependents are skipped in turn. Its action does not run, no lifecycle events fire, and no metrics are recorded. Applies to every `Workflow.Execute*` method. If a rule must run whatever happens to an earlier rule, remove `DependsOnRuleId` and use `Priority` to order them (this does not guarantee order in the parallel methods).
+
+### Fixed
+
+- `RuleContext.GetResult` returned an empty failed result instead of `null` for a rule that has not run
+- `CompiledWorkflow.Compile` (and `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`) no longer throws when the workflow contains an inactive rule
+- Skipping a rule via `RuleExecutingEventArgs.Cancel` no longer caches the skip as a passing result when `CacheDuration` is set
+- `OnRuleExecuted` now fires when a rule throws or times out, with `Exception` set and `Result.Success` false, as documented. Handlers that assumed they only saw completed rules should check `args.Exception`
+- A synchronous rule that timed out could still raise `OnRuleExecuted` and cache its late result from the abandoned worker thread
+- `RuleMetrics.AverageExecutionTimeMs` and `TotalTicks` mixed Stopwatch and `TimeSpan` ticks, over-reporting by 100x on platforms with a 1 GHz stopwatch such as Linux
+
+## [2026.11.30-1] - 2026-11-30
+
 ### Added
 
 - **Native AOT execution path.** Rules can now run under Native AOT with no runtime Roslyn compilation and no reflection:
@@ -32,7 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   Also affected: `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`, `RuleTemplate.Instantiate`, and the instance `Rule.ValidateSemantics(compiler, …)` overload now take a single `RuleParameter`. `RuleExecutingEventArgs.Parameters` (array) is renamed to `Parameter` (single). The static `Rule.ValidateSemantics(string, …)` overloads are unchanged (already single-parameter).
 
-- **A rule is now skipped when the rule it depends on does not succeed.** Previously `DependsOnRuleId` only controlled order and the dependent always ran. A skipped rule still yields a result, with `Success = false` and the new `RuleResult.SkippedByRuleId` naming the dependency, and its own dependents are skipped in turn. Its action does not run, no lifecycle events fire, and no metrics are recorded. Applies to every `Workflow.Execute*` method. If a rule must run whatever happens to an earlier rule, remove `DependsOnRuleId` and use `Priority` to order them (this does not guarantee order in the parallel methods).
+### Removed
+
+- Multi-parameter rule support and the `CompiledMultiParamDelegate` / `CompiledAsyncMultiParamDelegate` invocation types (see Breaking Changes). The removed path also relied on `Delegate.DynamicInvoke`, which is not Native-AOT-safe; single-parameter rules invoke through typed, reflection-free delegates.
+
+## [2026.8.5] - 2026-08-05
 
 ### Changed
 
@@ -42,18 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Solution converted from the legacy `.sln` format to the XML-based `.slnx` format
 - CI workflows (`release.yml`, `aot.yml`, `codeql-advanced.yml`) now provision the .NET 10 SDK
 
-### Fixed
-
-- `RuleContext.GetResult` returned an empty failed result instead of `null` for a rule that has not run
-- `CompiledWorkflow.Compile` (and `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`) no longer throws when the workflow contains an inactive rule
-- Skipping a rule via `RuleExecutingEventArgs.Cancel` no longer caches the skip as a passing result when `CacheDuration` is set
-- `OnRuleExecuted` now fires when a rule throws or times out, with `Exception` set and `Result.Success` false, as documented. Handlers that assumed they only saw completed rules should check `args.Exception`
-- A synchronous rule that timed out could still raise `OnRuleExecuted` and cache its late result from the abandoned worker thread
-- `RuleMetrics.AverageExecutionTimeMs` and `TotalTicks` mixed Stopwatch and `TimeSpan` ticks, over-reporting by 100x on platforms with a 1 GHz stopwatch such as Linux
-
 ### Removed
 
-- Multi-parameter rule support and the `CompiledMultiParamDelegate` / `CompiledAsyncMultiParamDelegate` invocation types (see Breaking Changes). The removed path also relied on `Delegate.DynamicInvoke`, which is not Native-AOT-safe; single-parameter rules invoke through typed, reflection-free delegates.
 - Explicit `System.Text.Json` package reference — the type is now provided by the `net10.0` shared framework (resolves `NU1510`)
 
 ## [2026.6.3] - 2026-06-03
