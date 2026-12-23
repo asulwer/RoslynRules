@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Rules can use the types of your app without setup.** A rule whose parameter type was defined in the app did not compile unless its assembly was allowed with `AssemblyReferenceProvider.AllowAssembly`. The parameter's type, and the types its public members use, now always work
 - Rules did not compile at all in apps published as a single file
+- A release could publish packages with different versions, which then depended on a version of `RoslynRules` that does not exist
 - Whether a rule could use `Regex` and other allowed types depended on whether the app had already used them
 - A rule whose text was edited after the build could run its old build-time code
 - A rule without build-time code could succeed without its expression being checked, if it had child rules

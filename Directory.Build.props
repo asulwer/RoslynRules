@@ -1,0 +1,17 @@
+<Project>
+
+  <!--
+    One version for all packages. Local builds use the current time. A release sets the environment
+    variable ReleaseVersion once and every build and pack step picks it up. If each step read the clock,
+    packages could depend on a version of RoslynRules that was never published.
+  -->
+  <PropertyGroup>
+    <Version Condition="'$(ReleaseVersion)' != ''">$(ReleaseVersion)</Version>
+    <Version Condition="'$(ReleaseVersion)' == ''">1.0.$([System.DateTime]::UtcNow.ToString('yyMMdd')).$([System.DateTime]::UtcNow.ToString('HHmm'))</Version>
+    <PackageVersion>$(Version)</PackageVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+</Project>

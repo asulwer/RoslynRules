@@ -26,17 +26,6 @@
     <DevelopmentDependency>true</DevelopmentDependency>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <VersionPrefix>1.0</VersionPrefix>
-    <BuildDate>$([System.DateTime]::Now.ToString('yyMMdd'))</BuildDate>
-    <BuildTime>$([System.DateTime]::Now.ToString('HHmm'))</BuildTime>
-    <Version>$(VersionPrefix).$(BuildDate).$(BuildTime)</Version>
-    <PackageVersion>$(VersionPrefix).$(BuildDate).$(BuildTime)</PackageVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-  </PropertyGroup>
-
   <ItemGroup>
     <!-- This is the OLDEST compiler consumers may use, not a normal dependency. A generator built against
          a newer Roslyn than the consumer's SDK is not loaded (CS9057) and their build fails. .NET 10 SDKs

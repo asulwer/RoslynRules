@@ -31,17 +31,6 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <VersionPrefix>1.0</VersionPrefix>
-    <BuildDate>$([System.DateTime]::Now.ToString('yyMMdd'))</BuildDate>
-    <BuildTime>$([System.DateTime]::Now.ToString('HHmm'))</BuildTime>
-    <Version>$(VersionPrefix).$(BuildDate).$(BuildTime)</Version>
-    <PackageVersion>$(VersionPrefix).$(BuildDate).$(BuildTime)</PackageVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-  </PropertyGroup>
-
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
