@@ -34,12 +34,13 @@ rule.OnRuleExecuting += (sender, args) =>
 - Rule returns `Success = true` (skipped, not failed)
 - `OnRuleExecuted` still fires with cancellation info
 - `CancelReason` embedded as `OperationCanceledException`
+- The skip is not cached, even if `CacheDuration` is set
 
 ---
 
 ## OnRuleExecuted
 
-Fires after a rule completes — success, failure, or cancellation.
+Fires once for every `OnRuleExecuting` — on success, failure, cancellation, exception, or timeout. It does not fire when a cached result is returned, because the rule is not evaluated.
 
 ```csharp
 rule.OnRuleExecuted += (sender, args) =>
@@ -56,7 +57,7 @@ rule.OnRuleExecuted += (sender, args) =>
 - `args.Rule` — The rule that executed
 - `args.Result` — Full `RuleResult`
 - `args.Elapsed` — Execution time
-- `args.Exception` — Exception if failed
+- `args.Exception` — The exception if the rule threw or timed out; otherwise `null`
 
 ---
 

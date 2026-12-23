@@ -121,5 +121,34 @@ namespace RoslynRules.Tests.Execution
 
             Assert.True(result.Success);
         }
+
+        private const string SlowExpression =
+            "new System.Func<bool>(() => { System.Threading.Thread.Sleep(400); return x == 1; })()";
+
+        [Fact]
+        public async Task Rule_TimesOut_FiresExecutedOnce_AndDoesNotCacheLateResult()
+        {
+            var rule = new Rule
+            {
+                Expression = SlowExpression,
+                Description = "Slow rule",
+                Timeout = TimeSpan.FromMilliseconds(50),
+                CacheDuration = TimeSpan.FromMinutes(5)
+            };
+            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+
+            var executed = new System.Collections.Concurrent.ConcurrentQueue<RuleExecutedEventArgs>();
+            rule.OnRuleExecuted += (_, args) => executed.Enqueue(args);
+
+            Assert.Throws<RuleTimeoutException>(() => rule.Execute(_executeParams));
+
+            // Let the abandoned worker finish: it must not raise a second event or cache its result.
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+
+            var args = Assert.Single(executed);
+            Assert.IsType<RuleTimeoutException>(args.Exception);
+            Assert.False(args.Result.Success);
+            Assert.Throws<RuleTimeoutException>(() => rule.Execute(_executeParams));
+        }
     }
 }

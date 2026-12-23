@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Solution converted from the legacy `.sln` format to the XML-based `.slnx` format
 - CI workflows (`release.yml`, `aot.yml`, `codeql-advanced.yml`) now provision the .NET 10 SDK
 
+### Fixed
+
+- `CompiledWorkflow.Compile` (and `SnapshotManager.CompileAndSnapshot` / `RestoreAndCompile`) no longer throws when the workflow contains an inactive rule
+- Skipping a rule via `RuleExecutingEventArgs.Cancel` no longer caches the skip as a passing result when `CacheDuration` is set
+- `OnRuleExecuted` now fires when a rule throws or times out, with `Exception` set and `Result.Success` false, as documented. Handlers that assumed they only saw completed rules should check `args.Exception`
+- A synchronous rule that timed out could still raise `OnRuleExecuted` and cache its late result from the abandoned worker thread
+- `RuleMetrics.AverageExecutionTimeMs` and `TotalTicks` mixed Stopwatch and `TimeSpan` ticks, over-reporting by 100x on platforms with a 1 GHz stopwatch such as Linux
+
 ### Removed
 
 - Multi-parameter rule support and the `CompiledMultiParamDelegate` / `CompiledAsyncMultiParamDelegate` invocation types (see Breaking Changes). The removed path also relied on `Delegate.DynamicInvoke`, which is not Native-AOT-safe; single-parameter rules invoke through typed, reflection-free delegates.

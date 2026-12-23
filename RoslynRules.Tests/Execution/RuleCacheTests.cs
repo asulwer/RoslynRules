@@ -43,6 +43,30 @@ namespace RoslynRules.Tests.Execution
             result2.Should().Be(result1);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Execute_CancelledRule_SkipIsNotCached(bool useAsync)
+        {
+            var rule = new Rule
+            {
+                Description = "Always fails for Alice",
+                Expression = "customer.Age >= 100",
+                IsActive = true,
+                CacheDuration = TimeSpan.FromMinutes(5)
+            };
+            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+
+            Task<RuleResult> Run() => useAsync ? rule.ExecuteAsync(_parameters) : Task.FromResult(rule.Execute(_parameters));
+
+            EventHandler<RuleExecutingEventArgs> skip = (_, args) => args.Cancel = true;
+            rule.OnRuleExecuting += skip;
+            (await Run()).Success.Should().BeTrue("a skipped rule reports success");
+            rule.OnRuleExecuting -= skip;
+
+            (await Run()).Success.Should().BeFalse("the skip must not be served as a cached evaluation");
+        }
+
         [Fact]
         public void Execute_CacheDisabled_EvaluatesEveryTime()
         {
