@@ -109,7 +109,15 @@ Author a JSON file and list it as an `AdditionalFiles` entry flagged for the gen
 `parameter` is workflow-level (one parameter type for the file's rules), matching
 `Workflow.Compile(oneParameter)`. `type` is a fully-qualified type name resolved in your project.
 The same file can be loaded at runtime to build the `Workflow` (the extra `parameter` field is
-ignored by the runtime loader), so the rule `Id` values line up automatically.
+ignored by the runtime loader), so the rule `Id` values line up automatically:
+
+```csharp
+var workflow = JsonRuleLoader.LoadWorkflowFromFile("eligibility.json", useAot: true);
+workflow.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());
+```
+
+The expressions that run are the ones compiled into the application. Editing the file changes nothing
+until you rebuild.
 
 ## Async rules
 

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Hot reload.** `WorkflowReloader.Watch` (namespace `RoslynRules.HotReload`) serves a compiled workflow from a rules file and swaps in a new one when the file changes, without a restart. Executions in progress finish on the old version, and a broken file keeps the last good workflow. A file that is broken at startup throws. See [Hot Reload](docs/hot-reload.md)
 
+### Fixed
+
+- The `AotCompatibilityException` message and the docs recommended running snapshots under Native AOT, which throws `NotCompiledException` because snapshots do not contain compiled code. They now point to the source generator and `BindCompiled`
+
 ## [2026.12.23] - 2026-12-23
 
 ### Breaking Changes

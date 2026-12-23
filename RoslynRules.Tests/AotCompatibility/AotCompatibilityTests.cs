@@ -298,7 +298,7 @@ namespace RoslynRules.Tests.AotCompatibility
             ex.ApiName.Should().Be("Workflow.Compile");
             ex.Message.Should().Contain("Workflow.Compile");
             ex.Message.Should().Contain("AOT");
-            ex.Message.Should().Contain("snapshots");
+            ex.Message.Should().Contain("BindCompiled").And.Contain("RoslynRules.SourceGenerator");
         }
     }
 }

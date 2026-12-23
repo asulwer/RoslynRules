@@ -4,13 +4,10 @@ using System.IO;
 namespace RoslynRules.Snapshots;
 
 /// <summary>
-/// Central manager for creating, loading, and executing snapshots.
+/// Central manager for creating, saving, and loading snapshots.
 /// 
-/// JIT Mode: Can create snapshots from compiled workflows and save them.
-/// AOT Mode: Can only load and execute pre-existing snapshots.
-/// 
-/// This design ensures AOT-safe consumption paths are clearly separated
-/// from JIT-only creation paths.
+/// A snapshot stores rule definitions, not compiled code, so a restored workflow must be
+/// compiled, or bound with <see cref="Models.Workflow.BindCompiled"/> under AOT, before it can run.
 /// </summary>
 public static class SnapshotManager
 {
@@ -41,14 +38,14 @@ public static class SnapshotManager
 
     /// <summary>
     /// Saves a snapshot using the provided serializer.
-    /// JIT ONLY: snapshot creation requires JIT.
+    /// AOT SAFE: no compilation required.
     /// </summary>
     public static void SaveSnapshot(WorkflowSnapshot snapshot, ISnapshotSerializer serializer, string filePath)
     {
         serializer.SaveWorkflowToFile(snapshot, filePath);
     }
 
-    // ============ AOT Safe: Load and execute snapshots ============
+    // ============ AOT Safe: Load and restore snapshots ============
 
     /// <summary>
     /// Loads a workflow snapshot from a file using the provided serializer.
@@ -69,13 +66,9 @@ public static class SnapshotManager
     }
 
     /// <summary>
-    /// Restores a compiled workflow from a snapshot.
-    /// NOTE: The returned CompiledWorkflow is NOT actually compiled yet —
-    /// it wraps the restored Workflow but compilation is skipped.
-    /// In AOT mode, you cannot compile, so this is for JIT scenarios
-    /// where you load a snapshot and then compile.
-    /// 
-    /// For pure AOT execution, use RestoreForExecution instead.
+    /// Restores an uncompiled workflow from a snapshot. Before executing it, call
+    /// <see cref="Models.Workflow.Compile"/>, or <see cref="Models.Workflow.BindCompiled"/> under AOT.
+    /// AOT SAFE: rule Ids are preserved, so build-time compiled rules can be bound to it.
     /// </summary>
     public static Models.Workflow RestoreWorkflow(WorkflowSnapshot snapshot)
     {
