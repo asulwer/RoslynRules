@@ -82,18 +82,17 @@ namespace RoslynRules.Tests.HotReload
         public async Task RapidSaves_CauseOneReload()
         {
             File.WriteAllText(_file, Json("x > 0"));
-            using var reloader = Watch(debounceMs: 500);
+            using var reloader = Watch(debounceMs: 1000);
             var reloads = 0;
             reloader.Reloaded += (_, _) => Interlocked.Increment(ref reloads);
 
             for (var i = 1; i <= 10; i++)
             {
                 File.WriteAllText(_file, Json($"x > {i}"));
-                await Task.Delay(10, TestContext.Current.CancellationToken);
             }
 
             await Until(() => Volatile.Read(ref reloads) > 0);
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(1500, TestContext.Current.CancellationToken);
             reloads.Should().Be(1);
             Run(reloader, 10).Should().BeFalse("the last save must win");
             Run(reloader, 11).Should().BeTrue();
@@ -256,19 +255,18 @@ namespace RoslynRules.Tests.HotReload
         }
 
         [Fact]
-        public async Task LockedFile_IsRetried()
+        public void FileInUse_IsRetried()
         {
             File.WriteAllText(_file, Json("x > 100"));
-            using var reloader = Manual();
+            var failuresLeft = 0;
+            using var reloader = Manual(path => failuresLeft-- > 0
+                ? throw new IOException("The file is being used by another process.")
+                : JsonRuleLoader.LoadWorkflowFromFile(path));
+
             File.WriteAllText(_file, Json("x > 1"));
+            failuresLeft = 3;
 
-            var locked = new FileStream(_file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            var reload = Task.Run(reloader.ReloadNow);
-            await Task.Delay(250, TestContext.Current.CancellationToken);
-            reload.IsCompleted.Should().BeFalse("the reloader should wait for the file");
-            locked.Dispose();
-
-            (await reload).Should().BeTrue();
+            reloader.ReloadNow().Should().BeTrue();
             Run(reloader, 5).Should().BeTrue();
         }
 

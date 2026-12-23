@@ -54,7 +54,7 @@ namespace RoslynRules.Tests.Compiler
             Func<object, Task<bool>> asyncFunc = (obj) => Task.FromResult(true);
             var compiled = new CompiledAsyncFunc<object, bool>(asyncFunc);
 
-            compiled.GetType().BaseType.Should().Be(typeof(CompiledDelegate));
+            compiled.GetType().Should().BeDerivedFrom<CompiledAsyncDelegate>("async execution checks for that type, whatever the rule's parameter type");
         }
     }
 }

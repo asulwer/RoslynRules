@@ -21,6 +21,18 @@ namespace RoslynRules.Models
     }
 
     /// <summary>
+    /// A compiled delegate that can be awaited. Asynchronous execution must check for this type, not
+    /// for a specific wrapper, whose type arguments depend on the rule.
+    /// </summary>
+    internal abstract class CompiledAsyncDelegate : CompiledDelegate
+    {
+        /// <summary>
+        /// Invokes the compiled delegate without blocking while it runs.
+        /// </summary>
+        public abstract Task<object?> InvokeAsync(object? parameter);
+    }
+
+    /// <summary>
     /// Typed compiled delegate for functions with 1 parameter returning a value.
     /// </summary>
     /// <typename="TParam">Parameter type.</typename>
@@ -68,7 +80,7 @@ namespace RoslynRules.Models
     /// </summary>
     /// <typename="TParam">Parameter type.</typename>
     /// <typename="TReturn">Return type (inside Task).</typename>
-    internal sealed class CompiledAsyncFunc<TParam, TReturn> : CompiledDelegate
+    internal sealed class CompiledAsyncFunc<TParam, TReturn> : CompiledAsyncDelegate
     {
         private readonly Func<TParam, Task<TReturn>> _delegate;
 
@@ -90,7 +102,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Asynchronous invocation that properly awaits the task.
         /// </summary>
-        public async Task<object?> InvokeAsync(object? parameter)
+        public override async Task<object?> InvokeAsync(object? parameter)
         {
             if (parameter is null)
                 throw new ArgumentNullException(nameof(parameter), "Rule parameter cannot be null for this delegate.");
@@ -105,7 +117,7 @@ namespace RoslynRules.Models
     /// Typed compiled delegate for async actions with 1 parameter returning Task.
     /// </summary>
     /// <typename="TParam">Parameter type.</typename>
-    internal sealed class CompiledAsyncAction<TParam> : CompiledDelegate
+    internal sealed class CompiledAsyncAction<TParam> : CompiledAsyncDelegate
     {
         private readonly Func<TParam, Task> _delegate;
 
@@ -126,7 +138,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Asynchronous invocation that properly awaits the task.
         /// </summary>
-        public async Task<object?> InvokeAsync(object? parameter)
+        public override async Task<object?> InvokeAsync(object? parameter)
         {
             if (parameter is null)
                 throw new ArgumentNullException(nameof(parameter), "Rule parameter cannot be null for this delegate.");
@@ -160,7 +172,7 @@ namespace RoslynRules.Models
     /// blocks and unwraps (mirroring the other async wrappers); the async execution path calls
     /// <see cref="InvokeAsync"/> directly. No reflection or DynamicInvoke — safe under Native AOT.
     /// </summary>
-    internal sealed class CompiledAsyncInvoker : CompiledDelegate
+    internal sealed class CompiledAsyncInvoker : CompiledAsyncDelegate
     {
         private readonly Func<object?, Task<object?>> _invoker;
 
@@ -170,7 +182,7 @@ namespace RoslynRules.Models
         public override object? Invoke(object? parameter)
             => _invoker(parameter).ConfigureAwait(false).GetAwaiter().GetResult();
 
-        public Task<object?> InvokeAsync(object? parameter) => _invoker(parameter);
+        public override Task<object?> InvokeAsync(object? parameter) => _invoker(parameter);
     }
 
     /// <summary>

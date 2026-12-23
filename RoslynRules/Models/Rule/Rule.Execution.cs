@@ -155,10 +155,10 @@ namespace RoslynRules.Models
         {
             using var cts = new CancellationTokenSource();
             var workTask = Task.Run(() => ExecuteCoreInternal(context, parameter, cts.Token), cts.Token);
-            var timeoutTask = Task.Delay(timeout, cts.Token);
-            var completed = Task.WhenAny(workTask, timeoutTask).GetAwaiter().GetResult();
 
-            if (completed == timeoutTask)
+            // Wait on this thread. A timer would need a free thread-pool thread to report the timeout,
+            // so with a busy pool it would fire late, or after the rule had already finished.
+            if (Task.WaitAny(new Task[] { workTask }, timeout) < 0)
             {
                 cts.Cancel(); // Signal cancellation to the work task
                 throw new RuleTimeoutException(Id, timeout);
@@ -452,20 +452,10 @@ namespace RoslynRules.Models
             // Evaluate compiled Expression if present
             if (_compiledExpression != null)
             {
-                object? exprResult;
-                if (_compiledExpression is CompiledAsyncFunc<object?, object?> asyncExpr)
-                {
-                    exprResult = await asyncExpr.InvokeAsync(paramValue);
-                }
-                else if (_compiledExpression is CompiledAsyncInvoker asyncInvokerExpr)
-                {
-                    exprResult = await asyncInvokerExpr.InvokeAsync(paramValue);
-                }
-                else
-                {
-                    exprResult = _compiledExpression.Invoke(paramValue);
-                }
-                
+                var exprResult = _compiledExpression is CompiledAsyncDelegate asyncExpression
+                    ? await asyncExpression.InvokeAsync(paramValue)
+                    : _compiledExpression.Invoke(paramValue);
+
                 if (!(bool)exprResult!)
                 return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
             }
@@ -475,19 +465,9 @@ namespace RoslynRules.Models
             // Execute compiled Action if present
             if (_compiledAction != null)
             {
-                object? actionResult;
-                if (_compiledAction is CompiledAsyncAction<object?> asyncAction)
-                {
-                    actionResult = await asyncAction.InvokeAsync(paramValue);
-                }
-                else if (_compiledAction is CompiledAsyncInvoker asyncInvokerAction)
-                {
-                    actionResult = await asyncInvokerAction.InvokeAsync(paramValue);
-                }
-                else
-                {
-                    actionResult = _compiledAction.Invoke(paramValue);
-                }
+                var actionResult = _compiledAction is CompiledAsyncDelegate asyncAction
+                    ? await asyncAction.InvokeAsync(paramValue)
+                    : _compiledAction.Invoke(paramValue);
                 return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, actionResult, ChildResults: childResults);
             }
 

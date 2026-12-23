@@ -150,5 +150,36 @@ namespace RoslynRules.Tests.Execution
             Assert.False(args.Result.Success);
             Assert.Throws<RuleTimeoutException>(() => rule.Execute(_executeParams));
         }
+
+        [Fact]
+        public void Rule_TimesOutPromptly_WhenThreadPoolIsBusy()
+        {
+            var rule = new Rule
+            {
+                Expression = "new System.Func<bool>(() => { System.Threading.Thread.Sleep(3000); return x == 1; })()",
+                Timeout = TimeSpan.FromMilliseconds(50)
+            };
+            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
+
+            using var release = new System.Threading.ManualResetEventSlim();
+            for (var i = 0; i < Environment.ProcessorCount * 4; i++)
+                System.Threading.ThreadPool.UnsafeQueueUserWorkItem(_ => release.Wait(2000), null);
+
+            // Run on a dedicated thread: test threads may themselves belong to the pool.
+            var elapsed = TimeSpan.MaxValue;
+            Exception? exception = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                exception = Record.Exception(() => rule.Execute(_executeParams));
+                elapsed = watch.Elapsed;
+            });
+            thread.Start();
+            thread.Join();
+            release.Set();
+
+            Assert.IsType<RuleTimeoutException>(exception);
+            Assert.True(elapsed < TimeSpan.FromMilliseconds(1000), $"Took {elapsed.TotalMilliseconds} ms");
+        }
     }
 }
