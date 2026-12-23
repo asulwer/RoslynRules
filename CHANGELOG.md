@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rules only run inside a workflow.** `Rule` no longer has `Compile`, `BindCompiled`, `Execute`, `ExecuteAsync`, `ExecuteWithContext` and `ExecuteWithContextAsync`. `RuleBatch` and `CompiledWorkflow` are removed; use `Workflow`, which `WorkflowReloader.Current` and `SnapshotManager.RestoreAndCompile` now return. `RuleTemplate.Instantiate` only takes the placeholder values. See [Migration](docs/migration.md)
 - **Rules are no longer locked after compiling.** They can be edited at any time, and the next run compiles what changed. If an edited rule does not compile, that run throws and no rule runs
 - **A rule belongs to one workflow.** Adding it to a second one, or adding it twice, throws. `Rule.Workflow` and `Rule.ParentRule` are set automatically, also for rules loaded with Entity Framework, and can no longer be set by hand
+- Assigning a list to `Workflow.Rules` or `Rule.ChildRules` copies its rules. Rules added to that list later are ignored; add them to the property instead
 - Rule ids must be unique across all rules in a workflow, including child rules and rules that are switched off
 - A rule that does not compile throws `RuleCompilationException` with its id and description, instead of `TargetInvocationException`
 
@@ -24,13 +25,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated `Microsoft.CodeAnalysis.CSharp` to 5.13.0 and `Microsoft.Extensions.Logging.Abstractions` to 10.0.16, and removed `System.ComponentModel.Annotations`, which is part of .NET
 - Rules compile about twice as fast, because they share the assemblies they refer to instead of reading them again for each rule
-- Running a workflow with 315 rules takes about half the time and less than half the memory it did, because the order is only worked out when rules change
+- Running a workflow with 315 rules takes about half the time it did, because the order is only worked out when rules change. Without dependencies between rules, it also uses a small fraction of the memory
+
+### Security
+
+- `SECURITY.md` and the security guide said that rules cannot access files or start processes. They can: rules are C# code with all the rights of the app, and the assembly list is not a sandbox. Only run rules from people you trust
 
 ### Fixed
 
 - **Rules can use the types of your app without setup.** A rule whose parameter type was defined in the app did not compile unless its assembly was allowed with `AssemblyReferenceProvider.AllowAssembly`. The parameter's type, and the types its public members use, now always work
 - Rules did not compile at all in apps published as a single file
+- `RulePredicates` and `RuleTemplate` wrote some values incorrectly: fractional numbers followed the server's culture, UTC dates were converted to local time, and `TimeSpan`, `DateTimeOffset`, combined flags and text with line breaks did not compile. A value that cannot be written into an expression now throws `ArgumentException`
+- **Cached rules could return another input's result.** Tuples, public fields, `JsonElement`, dates that differ by less than a second and some lists of text were treated as equal. The result of a rule whose action changes its parameter was stored for the changed value. A value that cannot be compared reliably is no longer cached; see [Result Caching](docs/api/result-caching.md)
+- `Timeout` did not work in the async methods for rules without `await`: the caller waited until the rule was done, however long that took
+- **`DependsOnRuleId` works on child rules.** A child rule could run before the top-level rule it depended on, and so was not skipped when that failed. Depending on another child of the same parent was rejected. A rule can now depend on any other rule in the workflow
+- A rule that depends on a missing rule made validation report a circular reference as well, and the missing rule twice
+- A release could publish packages with different versions, which then depended on a version of `RoslynRules` that does not exist
 - Whether a rule could use `Regex` and other allowed types depended on whether the app had already used them
 - A rule whose text was edited after the build could run its old build-time code
 - A rule without build-time code could succeed without its expression being checked, if it had child rules

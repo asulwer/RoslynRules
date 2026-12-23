@@ -216,5 +216,5 @@ var rule = new Rule {
 ## Related
 
 - [Performance Tuning](performance-tuning.md) — Configure for your workload
-- [Security](security.md) — Assembly sandboxing and threat model
+- [Security](security.md) — What rules can do, and how to protect them
 - [API Reference](api-reference.md) — Class-level documentation

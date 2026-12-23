@@ -34,6 +34,10 @@ namespace RoslynRules.Execution
     {
         private readonly Dictionary<Guid, CompiledRule> _byId = new();
 
+        // The text each rule had when the provider was first used for it. Kept from version to version, also for
+        // rules that are switched off or removed in between.
+        private readonly Dictionary<Guid, (string Expression, string Action)> _textWhenFirstBound = new();
+
         /// <summary>The state of the workflow this version was made from. Never matches when a rule still has
         /// to be compiled, because the parameter was not known yet.</summary>
         public long Revision { get; private set; }
@@ -47,6 +51,9 @@ namespace RoslynRules.Execution
 
         /// <summary>The same rules grouped into steps. The rules of one step can run at the same time.</summary>
         public CompiledRule[][] Steps { get; private set; } = Array.Empty<CompiledRule[]>();
+
+        /// <summary>Whether any rule looks at the result of another one.</summary>
+        public bool UsesDependencies => Array.Exists(Rules, r => r.UsesDependencies);
 
         private WorkflowPlan(Rule[] rules, long revision, CompileSettings settings)
         {
@@ -64,18 +71,43 @@ namespace RoslynRules.Execution
         public static WorkflowPlan Create(Rule[] rules, long revision, CompileSettings settings, WorkflowPlan? previous,
             Func<ExpressionCompiler> compiler)
         {
+            var plan = CreateDetached(rules, revision, settings, previous, compiler);
+            foreach (var rule in plan._byId.Values)
+                rule.Source.UseCache(rule.Cache);
+            return plan;
+        }
+
+        /// <summary>
+        /// Prepares rules without any effect on them or on the workflow they are in.
+        /// </summary>
+        /// <exception cref="RuleCompilationException">Thrown when a rule does not compile.</exception>
+        public static WorkflowPlan CreateDetached(Rule[] rules, long revision, CompileSettings settings, WorkflowPlan? previous,
+            Func<ExpressionCompiler> compiler)
+        {
             var plan = new WorkflowPlan(rules, revision, settings);
             plan.WorkOutOrder();
+            plan.RememberFirstTexts(previous);
 
             foreach (var rule in plan.Rules)
                 plan.Prepare(rule, previous, compiler);
 
             if (plan._byId.Values.Any(r => r is { IsActive: true, IsPrepared: false }))
                 plan.Revision = -1;
-
-            foreach (var rule in plan._byId.Values)
-                rule.Source.UseCache(rule.Cache);
             return plan;
+        }
+
+        private void RememberFirstTexts(WorkflowPlan? previous)
+        {
+            if (Settings.Provider is null)
+                return;
+
+            if (previous is not null && ReferenceEquals(previous.Settings.Provider, Settings.Provider))
+            {
+                foreach (var (id, text) in previous._textWhenFirstBound)
+                    _textWhenFirstBound.Add(id, text);
+            }
+            foreach (var rule in _byId.Values)
+                _textWhenFirstBound.TryAdd(rule.Id, (rule.ExpressionText, rule.ActionText));
         }
 
         private CompiledRule[] AddAll(Rule[] rules, CompiledRule? parent)
@@ -90,7 +122,6 @@ namespace RoslynRules.Execution
                 var children = rules[i].ChildList.Items;
                 rule.HasAnyChildren = children.Length > 0;
                 rule.Children = AddAll(children, rule);
-                rule.UsesDependencies = rule.DependsOnRuleId.HasValue || rule.Children.Any(c => c.UsesDependencies);
                 if (rule.IsActive)
                     active.Add(rule);
             }
@@ -99,48 +130,101 @@ namespace RoslynRules.Execution
 
         // ==================== ORDER ====================
 
-        private void WorkOutOrder()
+        /// <summary>
+        /// Checks that there is an order in which every rule runs after the rule it depends on.
+        /// </summary>
+        /// <exception cref="CircularReferenceException">Thrown when there is not.</exception>
+        public static void CheckOrder(Rule[] rules)
         {
-            // Higher priority first, then the order the rules were added in.
-            Ordered = GraphAlgorithms.TopologicalSort(Rules, r => r.Id, r => r.DependsOnRuleId,
-                Comparer<CompiledRule>.Create((a, b) =>
-                {
-                    var byPriority = b.Priority.CompareTo(a.Priority);
-                    return byPriority != 0 ? byPriority : a.Index.CompareTo(b.Index);
-                })).ToArray();
+            var plan = new WorkflowPlan(rules, 0, new CompileSettings());
+            plan.WorkOutOrder();
 
-            // A rule runs one step after the rule it depends on. A dependency that is missing or switched
-            // off does not count; validation reports those.
-            var stepOf = new Dictionary<Guid, int>(Ordered.Length);
-            foreach (var rule in Ordered)
-                stepOf[rule.Id] = rule.DependsOnRuleId is { } id && stepOf.TryGetValue(id, out var step) ? step + 1 : 0;
-            Steps = Ordered.GroupBy(r => stepOf[r.Id]).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
-
-            foreach (var rule in _byId.Values)
+            foreach (var rule in plan._byId.Values)
             {
-                if (rule.IsActive && rule.DependsOnRuleId.HasValue)
-                    rule.RunFirst = FindRulesToRunFirst(rule);
+                // Has no effect, because a rule only succeeds after the rules inside it.
+                if (rule.IsActive && rule.DependsOnRuleId is { } id && plan._byId.TryGetValue(id, out var dependency) && dependency.Contains(rule))
+                    throw CircularReferenceException.InDependencies(rule.Id, rule.Source.Description);
             }
         }
 
-        private CompiledRule[] FindRulesToRunFirst(CompiledRule rule)
+        private void WorkOutOrder()
         {
-            var found = new List<CompiledRule>();
-            var current = rule;
-            while (current.DependsOnRuleId is { } id && _byId.TryGetValue(id, out var dependency) && dependency.IsActive)
+            foreach (var rule in _byId.Values)
             {
-                if (ReferenceEquals(dependency, rule) || found.Contains(dependency))
-                    throw new CircularReferenceException(rule.Id, $"Dependency chain on rule '{rule.Source.Description}'");
-
-                // A parent runs its own children, so running one of them for the other would run it twice.
-                if (dependency.Contains(rule) || rule.Contains(dependency))
-                    break;
-
-                found.Add(dependency);
-                current = dependency;
+                if (rule.IsActive && rule.DependsOnRuleId is { } id && _byId.TryGetValue(id, out var dependency) && dependency.IsActive)
+                    Connect(rule, dependency);
             }
-            found.Reverse();
-            return found.ToArray();
+
+            // Higher priority first, then the order the rules were added in. Child rules have no priority.
+            Ordered = Sort(Rules, Comparer<CompiledRule>.Create((a, b) =>
+            {
+                var byPriority = b.Priority.CompareTo(a.Priority);
+                return byPriority != 0 ? byPriority : a.Index.CompareTo(b.Index);
+            }));
+
+            var position = 0;
+            foreach (var rule in Ordered)
+                OrderChildren(rule, ref position);
+
+            // A rule runs one step after the last of those it has to wait for.
+            var steps = new Dictionary<CompiledRule, int>(Ordered.Length);
+            foreach (var rule in Ordered)
+                steps[rule] = rule.RunAfter.Count == 0 ? 0 : rule.RunAfter.Max(r => steps[r]) + 1;
+            Steps = Ordered.GroupBy(r => steps[r]).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
+        }
+
+        /// <summary>
+        /// Makes a rule wait for another one. They can be inside different parents, so what gets ordered are
+        /// the two rules with the same parent that they are in.
+        /// </summary>
+        private static void Connect(CompiledRule rule, CompiledRule dependency)
+        {
+            if (ReferenceEquals(rule, dependency))
+                throw CircularReferenceException.InDependencies(rule.Id, rule.Source.Description);
+
+            // One of them is inside the other, which decides the order already.
+            if (rule.Contains(dependency) || dependency.Contains(rule))
+                return;
+
+            rule.Dependency = dependency;
+            var last = rule;
+            for (var outer = rule; outer is not null; outer = outer.Parent)
+            {
+                outer.UsesDependencies = true;
+                if (outer.Contains(dependency))
+                    continue;
+
+                last = outer;
+                if (!outer.OutsideDependencies.Contains(dependency))
+                    outer.OutsideDependencies.Add(dependency);
+            }
+
+            var first = dependency;
+            while (!ReferenceEquals(first.Parent, last.Parent))
+                first = first.Parent!;
+            if (!last.RunAfter.Contains(first))
+                last.RunAfter.Add(first);
+        }
+
+        private static void OrderChildren(CompiledRule rule, ref int position)
+        {
+            rule.Position = position++;
+            if (rule.Children.Any(c => c.RunAfter.Count > 0))
+                rule.Children = Sort(rule.Children, Comparer<CompiledRule>.Create((a, b) => a.Index.CompareTo(b.Index)));
+            foreach (var child in rule.Children)
+                OrderChildren(child, ref position);
+        }
+
+        private static CompiledRule[] Sort(CompiledRule[] rules, IComparer<CompiledRule> comparer)
+        {
+            try
+            {
+                return GraphAlgorithms.TopologicalSort(rules, r => r.Id, r => r.RunAfter.ConvertAll(d => d.Id), comparer).ToArray();
+            }
+            catch (CircularReferenceException ex)
+            {
+                throw CircularReferenceException.InDependencies(ex.RuleId, rules.First(r => r.Id == ex.RuleId).Source.Description);
+            }
         }
 
         // ==================== CODE ====================
@@ -154,7 +238,7 @@ namespace RoslynRules.Execution
                 Settings.CanReuseCodeFrom(previousPlan!.Settings);
             if (reused)
                 rule.UseCode(previous!);
-            else if (!TryBind(rule, previous, previousPlan) && !TryCompile(rule, compiler))
+            else if (!TryBind(rule, previous) && !TryCompile(rule, compiler))
                 return;
             rule.IsPrepared = true;
 
@@ -163,13 +247,14 @@ namespace RoslynRules.Execution
 
             // Cached results stay valid only while the rule and its children do the same as before.
             rule.IsUnchanged = reused && ReferenceEquals(rule.Source, previous!.Source) &&
+                rule.DependsOnRuleId == previous.DependsOnRuleId &&
                 rule.Children.Length == previous.Children.Length &&
                 rule.Children.Zip(previous.Children).All(c => c.First.IsUnchanged && c.First.Id == c.Second.Id);
             if (rule.CacheDuration.HasValue)
-                rule.Cache = rule.IsUnchanged && previous!.Cache is { } cache ? cache : new RuleCache();
+                rule.Cache = rule.IsUnchanged && rule.CacheDuration == previous!.CacheDuration && previous.Cache is { } cache ? cache : new RuleCache();
         }
 
-        private bool TryBind(CompiledRule rule, CompiledRule? previous, WorkflowPlan? previousPlan)
+        private bool TryBind(CompiledRule rule, CompiledRule? previous)
         {
             if (Settings.Provider is not { } provider || !provider.TryGetBinding(rule.Id, out var binding))
                 return false;
@@ -181,7 +266,7 @@ namespace RoslynRules.Execution
                 matches = rule.HasSameTextAs(binding.ExpressionText, binding.ActionText) ||
                     !rule.HasText && previous is not { HasText: true };
             else
-                matches = previous is null || !ReferenceEquals(provider, previousPlan!.Settings.Provider) || rule.HasSameTextAs(previous);
+                matches = _textWhenFirstBound[rule.Id] is var (expression, action) && rule.HasSameTextAs(expression, action);
 
             // Code for only a part of the rule would skip the other part without anyone noticing.
             var isComplete =

@@ -46,21 +46,24 @@ namespace RoslynRules.Compiler
             _own.Add(type.Assembly);
         }
 
-        private void Visit(Type? type)
+        /// <param name="type">The type to look at.</param>
+        /// <param name="isDirect">Whether the app's own types or the parameter mention this type.</param>
+        private void Visit(Type? type, bool isDirect = true)
         {
-            if (type is null || type.IsGenericParameter)
+            // A function pointer has no name and no assembly of its own.
+            if (type is null || type.IsGenericParameter || type.IsFunctionPointer)
                 return;
 
             if (type.GetElementType() is { } element)
             {
-                Visit(element);
+                Visit(element, isDirect);
                 return;
             }
 
             if (type.IsConstructedGenericType)
             {
                 foreach (var argument in type.GenericTypeArguments)
-                    Visit(argument);
+                    Visit(argument, isDirect);
                 type = type.GetGenericTypeDefinition();
             }
 
@@ -68,23 +71,31 @@ namespace RoslynRules.Compiler
                 return;
 
             _exposed.Add(type.Assembly);
-            foreach (var used in TypesUsedBy(type))
+            foreach (var used in BaseTypesOf(type))
                 Visit(used);
+
+            if (!FrameworkAssembly.IsCore(type.Assembly.GetName().Name))
+            {
+                foreach (var used in MemberTypesOf(type))
+                    Visit(used);
+            }
+            else if (isDirect)
+            {
+                // Everything in .NET leads to everything else, so go one step into its types and no further.
+                foreach (var used in MemberTypesOf(type))
+                    Visit(used, isDirect: false);
+            }
         }
 
-        private static IEnumerable<Type?> TypesUsedBy(Type type)
+        private static IEnumerable<Type?> BaseTypesOf(Type type) =>
+            Try(() => type.BaseType is { } baseType ? new[] { baseType } : Type.EmptyTypes)
+                .Concat(Try(() => type.GetInterfaces()));
+
+        private static IEnumerable<Type?> MemberTypesOf(Type type)
         {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-            var used = Try(() => type.BaseType is { } baseType ? new[] { baseType } : Type.EmptyTypes)
-                .Concat(Try(() => type.GetInterfaces()));
-
-            // The framework's own types only use other framework types, which are loaded with them.
-            if (IsFramework(type.Assembly.GetName().Name))
-                return used;
-
-            return used
-                .Concat(Try(() => type.GetFields(flags)).SelectMany(f => Try(() => new[] { f.FieldType })))
+            return Try(() => type.GetFields(flags)).SelectMany(f => Try(() => new[] { f.FieldType }))
                 .Concat(Try(() => type.GetProperties(flags)).SelectMany(p => Try(() => new[] { p.PropertyType })))
                 .Concat(Try(() => type.GetMethods(flags)).SelectMany(m =>
                     Try(() => m.GetParameters().Select(p => p.ParameterType).Append(m.ReturnType).ToArray())));
@@ -96,10 +107,10 @@ namespace RoslynRules.Compiler
         /// </summary>
         private void AddForwardingAssemblies()
         {
-            var frameworkTypes = _types.Where(t => IsFramework(t.Assembly.GetName().Name)).ToArray();
-            foreach (var assembly in _exposed.Where(a => !IsFramework(a.GetName().Name)).ToArray())
+            var frameworkTypes = _types.Where(t => FrameworkAssembly.IsCore(t.Assembly.GetName().Name)).ToArray();
+            foreach (var assembly in _exposed.Where(a => !FrameworkAssembly.IsCore(a.GetName().Name)).ToArray())
             {
-                foreach (var reference in assembly.GetReferencedAssemblies().Where(r => IsFramework(r.Name)))
+                foreach (var reference in assembly.GetReferencedAssemblies().Where(r => FrameworkAssembly.IsCore(r.Name)))
                 {
                     if (TryLoad(reference) is { } loaded && !_exposed.Contains(loaded) &&
                         frameworkTypes.Any(t => loaded.GetType(t.FullName!) == t))
@@ -109,10 +120,6 @@ namespace RoslynRules.Compiler
                 }
             }
         }
-
-        private static bool IsFramework(string? name) =>
-            name is "System" or "mscorlib" or "netstandard" ||
-            name is not null && (name.StartsWith("System.", StringComparison.Ordinal) || name.StartsWith("Microsoft.", StringComparison.Ordinal));
 
         /// <summary>Loads an assembly, or returns null when the app does not have it.</summary>
         public static Assembly? TryLoad(AssemblyName name)

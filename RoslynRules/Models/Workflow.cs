@@ -95,6 +95,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Top-level rules in this workflow. Child rules are nested inside their parents.
         /// Adding a rule sets its <see cref="Rule.Workflow"/>. A rule can only be in one workflow.
+        /// Assigning a list copies its rules; add later ones to this property, not to that list.
         /// </summary>
         /// <exception cref="InvalidOperationException">Thrown when adding a rule that is already in a workflow or is a child of another rule.</exception>
         public IList<Rule> Rules
@@ -228,8 +229,8 @@ namespace RoslynRules.Models
                 return errors.ToArray();
             }
 
-            // 2. Validate each top-level rule, passing available IDs for dependency checks.
-            var availableIds = activeRules.Select(r => r.Id).ToList();
+            // 2. Validate each rule. It can depend on any rule that is not switched off, at every level.
+            var availableIds = ActiveRules(_rules.Items).Select(r => r.Id).ToHashSet();
             foreach (var rule in activeRules)
             {
                 errors.AddRange(rule.ValidateAll(availableIds));
@@ -248,88 +249,29 @@ namespace RoslynRules.Models
                 }
             }
 
-            // 4. Validate dependency chains: no cycles, all referenced rules exist.
-            ValidateDependencies(errors);
+            // 4. Check that rules do not depend on each other in a circle. That needs unique IDs.
+            if (duplicates.Count == 0)
+            {
+                try
+                {
+                    WorkflowPlan.CheckOrder(_rules.Items);
+                }
+                catch (CircularReferenceException ex)
+                {
+                    errors.Add(new ValidationError(
+                        ex.Message, ValidationErrorType.CircularReference, ex.RuleId, ex.RuleDescription));
+                }
+            }
 
             return errors.ToArray();
         }
 
-        /// <summary>
-        /// Validates that all DependsOnRuleId references are valid and form no cycles.
-        /// Errors are collected into the provided list instead of thrown.
-        /// </summary>
-        private void ValidateDependencies(List<ValidationError> errors)
-        {
-            var activeRules = Rules.Where(r => r.IsActive).ToList();
-            var ruleLookup = new Dictionary<Guid, Rule>();
-            foreach (var rule in activeRules)
-            {
-                if (!ruleLookup.ContainsKey(rule.Id))
-                {
-                    ruleLookup[rule.Id] = rule;
-                }
-                // Duplicate IDs are reported separately by ValidateAll
-            }
-            var visited = new HashSet<Guid>();
-            var recursionStack = new HashSet<Guid>();
-
-            foreach (var rule in activeRules)
-            {
-                if (!visited.Contains(rule.Id))
-                {
-                    try
-                    {
-                        ValidateDependencyChain(rule, ruleLookup, visited, recursionStack);
-                    }
-                    catch (CircularReferenceException ex)
-                    {
-                        errors.Add(new ValidationError(
-                            ex.Message, ValidationErrorType.CircularReference, ex.RuleId, ex.RuleDescription));
-                    }
-                    catch (RuleValidationException ex)
-                    {
-                        errors.Add(new ValidationError(
-                            ex.Message, ValidationErrorType.MissingDependency, rule.Id, rule.Description));
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// DFS-based cycle detection for dependency chains.
-        /// </summary>
-        private static void ValidateDependencyChain(Rule rule, Dictionary<Guid, Rule> lookup, HashSet<Guid> visited, HashSet<Guid> recursionStack)
-        {
-            // Check for cycle first
-            if (recursionStack.Contains(rule.Id))
-            {
-                throw new CircularReferenceException(rule.Id, $"Dependency chain on rule '{rule.Description}'");
-            }
-
-            // Already fully processed
-            if (!visited.Add(rule.Id))
-                return;
-
-            recursionStack.Add(rule.Id);
-
-            if (rule.DependsOnRuleId.HasValue)
-            {
-                var depId = rule.DependsOnRuleId.Value;
-                if (!lookup.ContainsKey(depId))
-                {
-                    throw new RuleValidationException(
-                        $"Rule '{rule.Description}' (Id: {rule.Id}) depends on rule {depId} which does not exist or is inactive.");
-                }
-
-                var depRule = lookup[depId];
-                ValidateDependencyChain(depRule, lookup, visited, recursionStack);
-            }
-
-            recursionStack.Remove(rule.Id);
-        }
-
         private static IEnumerable<Rule> AllRules(Rule[] rules) =>
             rules.SelectMany(r => AllRules(r.ChildList.Items).Prepend(r));
+
+        // The rules inside one that is switched off do not run either.
+        private static IEnumerable<Rule> ActiveRules(Rule[] rules) =>
+            rules.Where(r => r.IsActive).SelectMany(r => ActiveRules(r.ChildList.Items).Prepend(r));
 
         // ==================== COMPILATION ====================
 
@@ -368,6 +310,9 @@ namespace RoslynRules.Models
                 _plan = CreatePlan(_settings);
             }
         }
+
+        void IRuleEngine.Compile(RuleParameter parameter, string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider)
+            => Compile(parameter, additionalNamespaces, referenceProvider);
 
         /// <summary>
         /// Uses pre-compiled delegates from a build-time, source-generated <see cref="ICompiledRuleProvider"/>.
@@ -438,8 +383,9 @@ namespace RoslynRules.Models
         // ==================== RUNNING ONE RULE ====================
 
         /// <summary>
-        /// Runs one rule and its child rules. No other rules run, except the rule it depends on, which runs
-        /// first; if that does not succeed, the requested rule is skipped as in a full run.
+        /// Runs one rule and its child rules. No other rules run, except those they depend on, which run
+        /// first; if one does not succeed, the requested rule is skipped as in a full run. When it depends on
+        /// a rule inside another one, that other rule runs as a whole.
         /// Child rules can be run too, without checking their parent.
         /// </summary>
         /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
@@ -457,7 +403,7 @@ namespace RoslynRules.Models
             if (!rule.IsActive)
                 return rule.SkipInactive();
 
-            var context = CreateContext(rule);
+            var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
                 dependency.Execute(context, parameter);
             return rule.Execute(context, parameter);
@@ -484,7 +430,7 @@ namespace RoslynRules.Models
             if (!rule.IsActive)
                 return rule.SkipInactive();
 
-            var context = CreateContext(rule);
+            var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
             {
                 await dependency.ExecuteAsync(context, parameter);
@@ -501,9 +447,9 @@ namespace RoslynRules.Models
             => AllRules(_rules.Items).FirstOrDefault(r => r.Id == ruleId) ?? throw new RuleNotFoundException(ruleId, Id, Description);
 
         /// <summary>A context is only needed to look at the result of another rule, or for profiling.</summary>
-        private RuleContext? CreateContext(CompiledRule rule)
+        private RuleContext? CreateContext(bool usesDependencies)
             => _profiler is { } profiler ? new RuleContext { Profiler = profiler }
-                : rule.UsesDependencies ? new RuleContext()
+                : usesDependencies ? new RuleContext()
                 : null;
 
         // ==================== SYNCHRONOUS EXECUTION ====================
@@ -522,8 +468,9 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext { Profiler = _profiler };
-            foreach (var rule in GetPlan(parameter).Ordered)
+            var plan = GetPlan(parameter);
+            var context = CreateContext(plan.UsesDependencies);
+            foreach (var rule in plan.Ordered)
             {
                 yield return rule.Execute(context, parameter);
             }
@@ -544,7 +491,7 @@ namespace RoslynRules.Models
                 return Array.Empty<RuleResult>();
 
             var plan = GetPlan(parameter);
-            var context = new RuleContext { Profiler = _profiler };
+            var context = CreateContext(plan.UsesDependencies);
             var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
             // Each step runs every rule whose dependency ran in an earlier step.
@@ -584,8 +531,9 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext { Profiler = _profiler };
-            foreach (var rule in GetPlan(parameter).Ordered)
+            var plan = GetPlan(parameter);
+            var context = CreateContext(plan.UsesDependencies);
+            foreach (var rule in plan.Ordered)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 yield return await rule.ExecuteAsync(context, parameter);
@@ -611,7 +559,7 @@ namespace RoslynRules.Models
                 return Array.Empty<RuleResult>();
 
             var plan = GetPlan(parameter);
-            var context = new RuleContext { Profiler = _profiler };
+            var context = CreateContext(plan.UsesDependencies);
             var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
             // Each step runs every rule whose dependency ran in an earlier step.
@@ -649,18 +597,19 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext { Profiler = _profiler };
+            var plan = GetPlan(parameter);
+            var context = CreateContext(plan.UsesDependencies);
 
             // Only rules whose dependency has already run are placed in a chunk, so a dependent rule never
             // runs at the same time as its dependency. What does not fit goes into a later chunk.
-            var remaining = new List<CompiledRule>(GetPlan(parameter).Ordered);
+            var remaining = new List<CompiledRule>(plan.Ordered);
             while (remaining.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var waiting = remaining.Select(r => r.Id).ToHashSet();
+                var waiting = remaining.ToHashSet();
                 var chunk = remaining
-                    .Where(r => r.DependsOnRuleId is not { } id || !waiting.Contains(id))
+                    .Where(r => !r.RunAfter.Any(waiting.Contains))
                     .Take(bufferSize)
                     .ToArray();
 

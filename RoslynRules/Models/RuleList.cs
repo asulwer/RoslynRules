@@ -124,32 +124,30 @@ namespace RoslynRules.Models
             lock (_lock)
             {
                 var old = _items;
-                var claimed = 0;
-                foreach (var rule in old)
-                    rule.Owner = null;
+                var added = new List<Rule>();
                 try
                 {
-                    for (; claimed < items.Length; claimed++)
-                        Claim(items[claimed]);
+                    foreach (var rule in items.Except(old))
+                    {
+                        Claim(rule);
+                        added.Add(rule);
+                    }
+                    foreach (var duplicate in items.GroupBy(r => r).Where(g => g.Count() > 1))
+                        Claim(duplicate.Key); // always fails: it is in this list already
                 }
                 catch
                 {
                     // Leave everything as it was.
-                    for (var i = 0; i < claimed; i++)
-                        items[i].Owner = null;
-                    foreach (var rule in old)
-                        rule.Owner = this;
+                    foreach (var rule in added)
+                        rule.Owner = null;
                     throw;
                 }
 
                 _items = items;
-                foreach (var rule in old)
-                {
-                    if (rule.Owner is null)
-                        rule.SetWorkflow(null);
-                }
-                foreach (var rule in items)
+                foreach (var rule in added)
                     Attach(rule);
+                foreach (var rule in old.Except(items))
+                    Release(rule);
             }
             Changed();
         }
@@ -177,8 +175,9 @@ namespace RoslynRules.Models
 
         private static void Release(Rule rule)
         {
-            rule.Owner = null;
+            // In this order: once the rule has no owner, another list can claim it and set its workflow.
             rule.SetWorkflow(null);
+            rule.Owner = null;
         }
 
         private void Changed() => CurrentWorkflow?.MarkChanged();

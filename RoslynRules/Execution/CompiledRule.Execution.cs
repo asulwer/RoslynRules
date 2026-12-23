@@ -112,18 +112,18 @@ namespace RoslynRules.Execution
             => new(success, Id, Source.GetLocalizedDescription(), true, value, exception, childResults, skippedBy);
 
         /// <summary>
-        /// Skips this rule when the rule it depends on ran in the same context and did not succeed.
+        /// Skips this rule when the rule it depends on did not succeed. That includes a child rule that did
+        /// not run, because a rule before it with the same parent failed.
         /// The rule is not evaluated, so no lifecycle events fire and no metrics are recorded. The
         /// skipped result is stored in the context, which skips this rule's own dependents in turn.
         /// </summary>
         private bool TrySkipForFailedDependency(RuleContext? context, out RuleResult skipped)
         {
             skipped = default;
-            if (context is null || DependsOnRuleId is not { } dependencyId ||
-                context.GetResult(dependencyId) is not { Success: false })
+            if (context is null || Dependency is null || context.GetResult(Dependency.Id) is { Success: true })
                 return false;
 
-            skipped = Result(false, skippedBy: dependencyId);
+            skipped = Result(false, skippedBy: Dependency.Id);
             Source.Logger?.LogRuleSkippedByDependency(skipped);
             context.StoreResult(Id, skipped);
             return true;
@@ -142,17 +142,8 @@ namespace RoslynRules.Execution
         {
             CheckCanRun(parameter);
 
-            // Check cache first
-            if (Cache is not null)
-            {
-                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
-                if (Cache.TryGet(cacheKey, out var cachedResult))
-                {
-                    if (invocation is not null)
-                        invocation.Outcome = RuleOutcome.Cached;
-                    return cachedResult;
-                }
-            }
+            if (TryGetCached(context, parameter, invocation, out var cacheKey, out var cached))
+                return cached;
 
             var start = Stopwatch.GetTimestamp();
 
@@ -172,7 +163,7 @@ namespace RoslynRules.Execution
                 throw;
             }
 
-            CompleteEvaluated(result, parameter, start);
+            CompleteEvaluated(result, cacheKey, start);
             return result;
         }
 
@@ -217,14 +208,47 @@ namespace RoslynRules.Execution
         /// <summary>
         /// Fires OnRuleExecuted for an evaluated rule and caches the result if caching is enabled.
         /// </summary>
-        private void CompleteEvaluated(RuleResult result, RuleParameter parameter, long start)
+        private void CompleteEvaluated(RuleResult result, string? cacheKey, long start)
         {
             Source.RaiseExecuted(result, start);
 
-            if (Cache is not null)
+            if (cacheKey is not null)
+                Cache!.Set(cacheKey, result, CacheDuration!.Value);
+        }
+
+        /// <summary>
+        /// Looks for a cached result. The key is null when this rule or value is not cached. It is made before
+        /// the rule runs, because the action may change the value.
+        /// </summary>
+        private bool TryGetCached(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, out string? key, out RuleResult result)
+        {
+            result = default;
+            key = Cache is null ? null : CacheKeyBuilder.Build(parameter);
+            if (key is null)
+                return false;
+
+            // The result can depend on whether a child rule was skipped.
+            foreach (var dependency in OutsideDependencies)
+                key += context?.GetResult(dependency.Id) is { Success: true } ? '1' : '0';
+
+            if (!Cache!.TryGet(key, out result))
+                return false;
+
+            // Other rules can depend on the child rules, which do not run now.
+            if (context is not null)
+                StoreResults(context, result.ChildResults);
+
+            if (invocation is not null)
+                invocation.Outcome = RuleOutcome.Cached;
+            return true;
+        }
+
+        private static void StoreResults(RuleContext context, IReadOnlyList<RuleResult> results)
+        {
+            foreach (var result in results)
             {
-                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
-                Cache.Set(cacheKey, result, CacheDuration!.Value);
+                context.StoreResult(result.RuleId, result);
+                StoreResults(context, result.ChildResults);
             }
         }
 
@@ -400,17 +424,8 @@ namespace RoslynRules.Execution
         {
             CheckCanRun(parameter);
 
-            // Check cache first
-            if (Cache is not null)
-            {
-                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
-                if (Cache.TryGet(cacheKey, out var cachedResult))
-                {
-                    if (invocation is not null)
-                        invocation.Outcome = RuleOutcome.Cached;
-                    return cachedResult;
-                }
-            }
+            if (TryGetCached(context, parameter, invocation, out var cacheKey, out var cached))
+                return cached;
 
             var start = Stopwatch.GetTimestamp();
 
@@ -420,20 +435,9 @@ namespace RoslynRules.Execution
             RuleResult result;
             try
             {
-                if (Timeout.HasValue)
-                {
-                    // If timeout is configured, wrap execution in a timed task
-                    using var cts = new CancellationTokenSource((int)Timeout.Value.TotalMilliseconds);
-                    var task = ExecuteCoreAsyncInternal(context, parameter, cts.Token);
-                    var completed = await Task.WhenAny(task, Task.Delay(Timeout.Value, cts.Token));
-                    if (completed != task)
-                        throw new RuleTimeoutException(Id, Timeout.Value);
-                    result = await task;
-                }
-                else
-                {
-                    result = await ExecuteCoreAsyncInternal(context, parameter, CancellationToken.None);
-                }
+                result = Timeout.HasValue
+                    ? await ExecuteWithTimeoutAsync(context, parameter, Timeout.Value)
+                    : await ExecuteCoreAsyncInternal(context, parameter, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -441,8 +445,35 @@ namespace RoslynRules.Execution
                 throw;
             }
 
-            CompleteEvaluated(result, parameter, start);
+            CompleteEvaluated(result, cacheKey, start);
             return result;
+        }
+
+        /// <summary>
+        /// Runs the rule on a worker thread and abandons it if the timeout elapses first. Code without await
+        /// would otherwise keep the caller busy until it is done, however long that takes.
+        /// </summary>
+        private async Task<RuleResult> ExecuteWithTimeoutAsync(RuleContext? context, RuleParameter parameter, TimeSpan timeout)
+        {
+            using var stopRule = new CancellationTokenSource();
+            using var stopTimer = new CancellationTokenSource();
+
+            // The rule starts the timer itself, so that waiting for a free thread does not count.
+            var started = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var workTask = Task.Run(() =>
+            {
+                started.SetResult(Task.Delay(timeout, stopTimer.Token));
+                return ExecuteCoreAsyncInternal(context, parameter, stopRule.Token);
+            });
+
+            if (await Task.WhenAny(workTask, await started.Task) != workTask)
+            {
+                stopRule.Cancel(); // before its next child rule, expression or action
+                throw new RuleTimeoutException(Id, timeout);
+            }
+
+            stopTimer.Cancel();
+            return await workTask;
         }
 
         /// <summary>

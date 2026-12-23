@@ -1,6 +1,8 @@
 using RoslynRules.Aot;
 using RoslynRules.Models;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace RoslynRules.Execution
 {
@@ -48,11 +50,54 @@ namespace RoslynRules.Execution
         public CompiledRule[] Children { get; set; } = Array.Empty<CompiledRule>();
         public bool HasAnyChildren { get; set; }
 
-        /// <summary>The rules to run first when this rule is run by its id, in order.</summary>
-        public CompiledRule[] RunFirst { get; set; } = Array.Empty<CompiledRule>();
+        /// <summary>The rule that has to succeed before this one runs, at any level. Null when there is none, or
+        /// when it is missing or switched off.</summary>
+        public CompiledRule? Dependency { get; set; }
 
-        /// <summary>Whether this rule or one of its children looks at the result of another rule.</summary>
+        /// <summary>The rules with the same parent that run before this one, because this rule or one inside it
+        /// depends on them or on a rule inside them.</summary>
+        public List<CompiledRule> RunAfter { get; } = new();
+
+        /// <summary>The rules outside this one that it, or a rule inside it, depends on.</summary>
+        public List<CompiledRule> OutsideDependencies { get; } = new();
+
+        /// <summary>Whether this rule or one inside it looks at the result of another rule.</summary>
         public bool UsesDependencies { get; set; }
+
+        /// <summary>When this rule starts in a full run, compared to the others.</summary>
+        public int Position { get; set; }
+
+        private CompiledRule[]? _runFirst;
+
+        /// <summary>The rules to run first when this rule is run by its id, in order.</summary>
+        public CompiledRule[] RunFirst => _runFirst ??= FindRulesToRunFirst();
+
+        private CompiledRule[] FindRulesToRunFirst()
+        {
+            if (OutsideDependencies.Count == 0)
+                return Array.Empty<CompiledRule>();
+
+            var needed = new HashSet<CompiledRule>();
+            var open = new Stack<CompiledRule>();
+            open.Push(this);
+            while (open.TryPop(out var rule))
+            {
+                foreach (var dependency in rule.OutsideDependencies)
+                {
+                    if (Contains(dependency))
+                        continue;
+
+                    // Whether a rule inside another one runs is up to that one, so run it as a whole.
+                    var outermost = dependency;
+                    while (outermost.Parent is { } parent && !parent.Contains(this))
+                        outermost = parent;
+                    if (needed.Add(outermost))
+                        open.Push(outermost);
+                }
+            }
+
+            return needed.OrderBy(rule => rule.Position).ToArray();
+        }
 
         public CompiledDelegate? Expression { get; private set; }
         public CompiledDelegate? Action { get; private set; }

@@ -168,5 +168,94 @@ namespace RoslynRules.Tests.Execution
             Assert.IsType<RuleTimeoutException>(exception);
             Assert.True(elapsed < TimeSpan.FromMilliseconds(1000), $"Took {elapsed.TotalMilliseconds} ms");
         }
+
+        /// <summary>Blocks a rule until the test is done with it.</summary>
+        public static class Gate
+        {
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, System.Threading.ManualResetEventSlim> Gates = new();
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> Passed = new();
+            private static int _last;
+
+            public static int Create() { var id = System.Threading.Interlocked.Increment(ref _last); Gates[id] = new(); return id; }
+            public static void Open(int id) => Gates[id].Set();
+            public static bool Wait(int id) { Gates[id].Wait(); Passed[id] = 1; return true; }
+            public static bool Act(int id) { Passed[id] = 2; return true; }
+            public static int StateOf(int id) => Passed.GetValueOrDefault(id);
+        }
+
+        [Theory(Timeout = 60_000)] // without the timeout, the calling thread would wait forever
+        [InlineData("ExecuteAsync")]
+        [InlineData("ExecuteParallelAsync")]
+        [InlineData("ExecuteBufferedAsync")]
+        [InlineData("ById")]
+        public async Task AsyncMethods_StopWaitingForCodeWithoutAwait(string method)
+        {
+            var token = TestContext.Current.CancellationToken;
+            const string gate = "RoslynRules.Tests.Execution.RuleTimeoutTests.Gate";
+            var x = new RuleParameter("x", typeof(int), Gate.Create());
+            var rule = new Rule { Expression = $"{gate}.Wait(x)", Action = $"{gate}.Act(x)", Timeout = TimeSpan.FromMilliseconds(50) };
+            var workflow = new global::RoslynRules.Models.Workflow { Rules = { rule } };
+            workflow.Compile(x);
+            Exception? reported = null;
+            rule.OnRuleExecuted += (_, e) => reported = e.Exception;
+
+            async Task Run()
+            {
+                switch (method)
+                {
+                    case "ExecuteAsync": await foreach (var _ in workflow.ExecuteAsync(x, token)) { } break;
+                    case "ExecuteBufferedAsync": await foreach (var _ in workflow.ExecuteBufferedAsync(x, cancellationToken: token)) { } break;
+                    case "ExecuteParallelAsync": await workflow.ExecuteParallelAsync(x, token); break;
+                    default: await workflow.ExecuteAsync(rule.Id, x, token); break;
+                }
+            }
+
+            try
+            {
+                Assert.Equal(rule.Id, (await Assert.ThrowsAsync<RuleTimeoutException>(Run)).RuleId);
+                Assert.IsType<RuleTimeoutException>(reported);
+            }
+            finally
+            {
+                Gate.Open((int)x.Value!);
+            }
+
+            // The abandoned rule gets past its expression now, but must not go on to its action.
+            while (Gate.StateOf((int)x.Value!) == 0)
+                await Task.Delay(10, token);
+            await Task.Delay(100, token);
+            Assert.Equal(1, Gate.StateOf((int)x.Value!));
+        }
+
+        [Fact]
+        public async Task AsyncRule_WithinItsTimeout_ReturnsItsResult()
+        {
+            var rule = new Rule
+            {
+                Expression = "await System.Threading.Tasks.Task.Run(() => x == 1)",
+                Timeout = TimeSpan.FromMinutes(1),
+                ChildRules = { new Rule { Expression = "x == 1" } }
+            };
+
+            var result = await rule.RunInWorkflowAsync(_executeParams);
+
+            Assert.True(result.Success);
+            Assert.Single(result.ChildResults);
+        }
+
+        [Fact]
+        public async Task ManyRulesAtOnce_WaitingForAThreadDoesNotCount()
+        {
+            // Together these take several times as long as the timeout, on any number of cores.
+            var count = Environment.ProcessorCount * 12;
+            var workflow = new global::RoslynRules.Models.Workflow();
+            for (var i = 0; i < count; i++)
+                workflow.Rules.Add(new Rule { Expression = $"System.Threading.Thread.CurrentThread.Join(150) == false && x + {i % 5} > 0", Timeout = TimeSpan.FromSeconds(1) });
+            workflow.Compile(_executeParams, compiler: TestCompiler.Instance);
+
+            var results = await workflow.ExecuteParallelAsync(_executeParams, TestContext.Current.CancellationToken);
+
+            Assert.All(results, r => Assert.True(r.Success));
+        }
     }
 }

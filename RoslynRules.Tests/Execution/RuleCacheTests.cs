@@ -347,5 +347,35 @@ namespace RoslynRules.Tests.Execution
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeFalse();
         }
+
+        [Fact]
+        public async Task ActionChangesTheParameter_ResultBelongsToTheStateBefore()
+        {
+            var rule = new Rule { Expression = "customer.Age < 18", Action = "customer.Age = 20", CacheDuration = TimeSpan.FromMinutes(5) };
+            var evaluations = CountEvaluations(rule);
+            var customer = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 10 });
+
+            rule.RunInWorkflow(customer).Success.Should().BeTrue();
+            rule.RunInWorkflow(customer).Success.Should().BeFalse("the age is 20 now");
+            (await rule.RunInWorkflowAsync(customer)).Success.Should().BeFalse();
+
+            evaluations().Should().Be(2);
+        }
+
+        [Fact]
+        public void ValueWithoutAKey_IsEvaluatedEveryTime()
+        {
+            var rule = new Rule { Expression = "x.Length > 0", CacheDuration = TimeSpan.FromMinutes(5) };
+            var evaluations = CountEvaluations(rule);
+            var stream = new System.IO.MemoryStream();
+            var parameter = new RuleParameter("x", typeof(System.IO.Stream), stream);
+
+            rule.RunInWorkflow(parameter).Success.Should().BeFalse();
+            stream.WriteByte(1);
+            rule.RunInWorkflow(parameter).Success.Should().BeTrue();
+            rule.RunInWorkflow(parameter);
+
+            evaluations().Should().Be(3);
+        }
     }
 }

@@ -26,7 +26,7 @@ namespace RoslynRules.Compiler
         /// </summary>
         /// <param name="code">The C# source code to compile.</param>
         /// <param name="parameterTypes">Types of the parameters, which the code can always use.</param>
-        /// <param name="referenceProvider">Optional custom reference provider for sandboxing. Defaults to safe whitelist.</param>
+        /// <param name="referenceProvider">Optional custom reference provider. Defaults to the default whitelist.</param>
         /// <returns>The compiled assembly bytes.</returns>
         /// <exception cref="InvalidOperationException">Thrown when compilation produces errors.</exception>
         public static byte[] Compile(string code, Type[] parameterTypes, AssemblyReferenceProvider? referenceProvider = null)

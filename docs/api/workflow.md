@@ -24,7 +24,7 @@ public class Workflow : IRuleEngine
 | `Id` | `Guid` | Unique identifier |
 | `Description` | `string` | Human-readable purpose |
 | `IsActive` | `bool` | When `false`, no rule runs |
-| `Rules` | `IList<Rule>` | Top-level rules. A rule can only be in one workflow; remove it before adding it to another |
+| `Rules` | `IList<Rule>` | Top-level rules. A rule can only be in one workflow; remove it before adding it to another. Assigning a list copies it |
 
 ---
 
@@ -47,7 +47,7 @@ Runs one rule and returns its result.
 RuleResult result = workflow.Execute(ruleId, parameter);
 ```
 
-- Its child rules run as usual. No other rules run, except the rule it depends on, which runs **first**. If that does not succeed, the requested rule is skipped, as in a full run.
+- Its child rules run as usual. No other rules run, except the rule it depends on, which runs **first**. If that does not succeed, the requested rule is skipped, as in a full run. If that rule is inside another one, the outer rule runs as a whole.
 - If the rule, its parent or the workflow is switched off, nothing runs, and `Success` and `IsActive` are both `false`.
 - Child rules can be run by id too. Their parent is not checked.
 - An id that is not in the workflow throws `RuleNotFoundException`. Ids must be unique across all rules, including child rules.

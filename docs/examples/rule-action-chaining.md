@@ -87,6 +87,13 @@ var checkCredit = new Rule
 
 **Failure behavior:** If validate customer fails, throws, or is itself skipped, check credit is skipped: its result has `Success = false` and `SkippedByRuleId` set to validate customer's Id. When validate customer succeeds, its `Action` can mutate the shared parameter object, and check credit reads those properties in its `Expression`/`Action`.
 
+**At every level:** a rule can depend on any other rule in the workflow: a top-level rule, another child of the same parent, or a rule inside a different parent. The workflow changes the order where needed, so that the dependency always finishes first:
+
+- Child rules run in the order they were added, except that a child runs after the sibling it depends on.
+- If a child depends on a rule outside its parent, the whole parent runs after that rule. If the child is skipped, its parent fails like it does for any child that does not succeed.
+- If the dependency did not run, because an earlier child of its parent failed, the dependent rule is skipped too.
+- A rule can't depend on its own parent, because the parent waits for its children. Validation reports this, and also rules that wait for each other.
+
 ### Comparison Table
 
 | Aspect | Parent-Child | DependsOn |

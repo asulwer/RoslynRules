@@ -29,6 +29,7 @@ Behavior that changed:
 - **Rules are no longer locked after compiling.** Edits take effect on the next run. If an edited rule does not compile, that run throws and no rule runs.
 - **Running before `Compile` works.** It no longer throws `NotCompiledException`.
 - **A rule belongs to one workflow.** Adding it to a second one, or adding it twice, throws `InvalidOperationException`. `Workflow` and `ParentRule` are set automatically and can no longer be set by hand.
+- **Assigning a list to `Rules` or `ChildRules` copies it.** Rules you add to your own list afterwards are ignored; add them to `workflow.Rules` or `rule.ChildRules` instead.
 - **Ids must be unique** across all rules in a workflow, including child rules and rules that are switched off.
 - **Compilation errors are `RuleCompilationException`** and name the rule. They used to be a `TargetInvocationException`.
 - **Edited rules do not use old build-time code.** See [Native AOT](aot.md#edited-rules).

@@ -1,3 +1,4 @@
+using RoslynRules.Compiler;
 using RoslynRules.Models;
 using System;
 using System.Collections.Generic;
@@ -120,47 +121,9 @@ namespace RoslynRules.Templates
                 $"Received: {value?.GetType().Name ?? "null"}.");
         }
 
-        private static string FormatValue(object value)
-        {
-            if (value is null)
-                return "null";
-
-            if (value is string str)
-                return $"\"{str.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
-
-            if (value is bool b)
-                return b ? "true" : "false";
-
-            if (value is char c)
-                return $"'{(c == '\'' ? "\\'" : c.ToString())}'";
-
-            if (value is float f)
-                return $"{f}f";
-
-            if (value is double d)
-                return $"{d}d";
-
-            if (value is decimal m)
-                return $"{m}m";
-
-            if (value is DateTime dt)
-                return $"DateTime.Parse(\"{dt:O}\")";
-
-            if (value is DateTimeOffset dto)
-                return $"DateTimeOffset.Parse(\"{dto:O}\")";
-
-            if (value is TimeSpan ts)
-                return $"TimeSpan.Parse(\"{ts}\")";
-
-            if (value is Guid g)
-                return $"Guid.Parse(\"{g:D}\")";
-
-            if (value is Enum e)
-                return $"{value.GetType().FullName}.{e}";
-
-            // For numeric types and everything else, use invariant culture ToString
-            return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "null";
-        }
+        // Other types write their own code through ToString.
+        private static string FormatValue(object value) => CSharpLiteral.TryFormat(value)
+            ?? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "null";
 
         private static readonly Regex PlaceholderRegex = new(
             @"\{(\w+)\}",

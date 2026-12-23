@@ -9,169 +9,59 @@ nav_order: 7
 
 # Security Guide
 
-RoslynRules compiles and executes arbitrary C# expressions. This is powerful but requires careful attention to security.
+**Rules are code.** An expression or action is ordinary C# that runs inside your app with all of its rights, including access to files, the network and everything in memory. Only run rules written by people you trust as much as the developers of your app.
+
+There is no sandbox. The assembly list of [`AssemblyReferenceProvider`](api/assemblyreferenceprovider.md) prevents accidents, not attacks: much of .NET, such as `System.IO.File` and reflection, is part of the core that every rule needs.
 
 ---
 
-## Threat Model
+## Protect Where Rules Come From
 
-| Threat | Mitigation |
-|--------|-----------|
-| **Expression injection** | Validate all user input; use `ValidateSemantics` |
-| **Malicious assembly references** | Whitelist assemblies with `AssemblyReferenceProvider` |
-| **Infinite loops** | Set per-rule `Timeout` |
-| **Memory exhaustion** | Set `maxCompilesBeforeRecycle`; monitor ALC count |
-| **Type access** | Restrict namespaces; avoid `System.Reflection` in expressions |
+Whoever can change a rule can run code in your app.
+
+- **Files:** only administrators should be able to write to them. This matters most with [hot reload](hot-reload.md), which picks up changes on its own.
+- **Database:** give the app read-only access to the rule tables where possible, and record who changed what. `ModifiedBy` and `ModifiedAt` are there for this.
+- **Admin pages:** treat permission to edit rules like permission to deploy the app.
 
 ---
 
-## AssemblyReferenceProvider Hardening
+## Never Build Expressions from User Input
 
-By default, RoslynRules whitelists common assemblies:
-
-```csharp
-var defaultProvider = new AssemblyReferenceProvider(
-    AssemblyReferenceProvider.DefaultWhitelist);
-```
-
-### Custom Whitelist
-
-Restrict to only the assemblies your expressions need:
+Text from users must stay data. Pass it in the parameter, don't put it into the expression:
 
 ```csharp
-var hardenedProvider = new AssemblyReferenceProvider(new[]
-{
-    "System",
-    "System.Core",
-    "System.Linq",
-    "System.Linq.Expressions",
-    "System.Collections",
-    "MyApp.Models"  // Your types only
-});
+// WRONG: input like  "); System.IO.File.Delete(...  becomes part of the code
+var rule = new Rule { Expression = $"customer.Name == \"{userInput}\"" };
 
-workflow.Compile(parameters, referenceProvider: hardenedProvider);
+// RIGHT: the input is a value
+public record Input(Customer Customer, string ExpectedName);
+
+var rule = new Rule { Expression = "input.Customer.Name == input.ExpectedName" };
+var parameter = new RuleParameter("input", typeof(Input), new Input(customer, userInput));
 ```
 
-### Block Dangerous APIs
-
-Never include these in your whitelist:
-
-```csharp
-// DANGEROUS — do NOT include
-"System.IO",           // File system access
-"System.Net",            // Network access
-"System.Diagnostics",    // Process spawning
-"System.Reflection",     // Type introspection
-"System.Runtime.InteropServices",  // Native interop
-```
+[Rule predicates](api/rule-predicates.md) and the `Value` placeholders of [templates](api/rule-templates.md) write values safely. `Identifier` placeholders insert text as it is, so never fill them from user input.
 
 ---
 
-## Sandboxing Limits
+## Rules from People You Don't Trust
 
-The `ExpressionCompiler` uses a collectible `AssemblyLoadContext` per compilation. Old contexts are unloaded automatically.
-
-### Tune ALC Recycling
-
-```csharp
-// Recycle after 1000 compilations (default)
-var compiler = new ExpressionCompiler(maxCompilesBeforeRecycle: 1000);
-
-// Force unload if needed
-compiler.Unload();
-```
-
-### Monitor Compile Count
-
-```csharp
-if (compiler.CompileCount > 500)
-{
-    _logger.LogWarning("Compiler approaching recycle threshold");
-}
-```
+Let them choose from rules you wrote, and pass their input as data. If they have to write expressions themselves, use an engine whose language can't call .NET, or run RoslynRules in a separate process or container that has access to nothing important. Validation, timeouts and assembly lists are not enough.
 
 ---
 
-## Input Validation
+## Mistakes in Trusted Rules
 
-Always validate user-provided expressions before compilation:
+These help against mistakes, not against attacks:
 
-```csharp
-// Syntax validation (fast, no compiler needed)
-rule.Validate();
-
-// Semantic validation (compiles, catches undefined variables)
-Rule.ValidateSemantics(userExpression, typeof(Customer), "customer");
-```
-
-### Expression Injection Prevention
-
-```csharp
-// BAD — direct user input into expression
-var expression = $"customer.Name == '{userInput}'";  // SQL injection-style attack
-
-// GOOD — parameterized logic
-var expression = "customer.Name == expectedName";
-var parameters = new[]
-{
-    new RuleParameter("customer", typeof(Customer), customer),
-    new RuleParameter("expectedName", typeof(string), userInput)
-};
-```
-
----
-
-## Timeout Protection
-
-Set per-rule timeouts to prevent infinite loops:
-
-```csharp
-var rule = new Rule
-{
-    Expression = "ComputeInfiniteLoop(customer)",
-    Timeout = TimeSpan.FromSeconds(5)
-};
-```
-
----
-
-## Dependency Patterns
-
-Use `DependsOnRuleId` to chain rules securely. Expressions and actions can only reference declared `RuleParameter`s — there is no `context` variable in scope. To pass data between rules, have the upstream rule's `Action` mutate a shared parameter object and have the downstream rule read the mutated property, ordering them with `DependsOnRuleId`:
-
-```csharp
-// Upstream rule writes the authorization result onto the shared parameter.
-var auth = new Rule
-{
-    Id = authId,
-    Expression = "user.IsAuthenticated",
-    Action = "session.IsAuthorized = user.IsAuthenticated"
-};
-
-// Downstream rule reads the mutated property; ordering is enforced via DependsOnRuleId.
-var admin = new Rule
-{
-    Expression = "session.IsAuthorized",
-    DependsOnRuleId = authId
-};
-```
-
----
-
-## Security Checklist
-
-- [ ] Whitelist only required assemblies
-- [ ] Validate all user expressions with `ValidateSemantics`
-- [ ] Set `Timeout` on untrusted rules
-- [ ] Monitor `CompileCount` and ALC recycling
-- [ ] Never include `System.IO`, `System.Net`, `System.Diagnostics`
-- [ ] Pass cross-rule data through declared `RuleParameter`s mutated by upstream actions, ordered via `DependsOnRuleId`
-- [ ] Log compilation failures for audit trail
+- **Check rules before saving them.** `workflow.Compile(...)` on a new workflow throws if a rule does not compile, and names the rule.
+- **Limit how long callers wait** with `Timeout`. The rule can't be stopped, though: an endless loop keeps using a thread until the app ends.
+- **Limit what rules refer to** with an `AssemblyReferenceProvider`, so that they don't start to depend on parts of your app they shouldn't.
 
 ---
 
 ## Related
 
-- [AssemblyReferenceProvider API](api/assemblyreferenceprovider.md)
-- [Performance Tuning](performance-tuning.md)
-- [Rule](api/rule.md) — `Timeout`, `ValidateSemantics`
+- [AssemblyReferenceProvider](api/assemblyreferenceprovider.md)
+- [Hot Reload](hot-reload.md)
+- [Rule](api/rule.md) — `Timeout`

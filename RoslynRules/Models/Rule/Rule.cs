@@ -291,6 +291,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Child rules that must all succeed for this parent rule to succeed.
         /// Evaluated bottom-up before the parent's Expression and Action.
+        /// Assigning a list copies its rules; add later ones to this property, not to that list.
         /// </summary>
         public IList<Rule> ChildRules 
         { 

@@ -1,3 +1,4 @@
+using RoslynRules.Compiler;
 using RoslynRules.Models;
 using System;
 using System.Collections.Generic;
@@ -302,41 +303,11 @@ namespace RoslynRules.Predicates
         /// <summary>
         /// Formats a value for use in a C# expression string.
         /// </summary>
-        private static string FormatValue<T>(T value)
-        {
-            if (value is null)
-                return "null";
-
-            if (value is string str)
-                return $"\"{str.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
-
-            if (value is bool b)
-                return b ? "true" : "false";
-
-            if (value is char c)
-                return $"'{(c == '\'' ? "\\'" : c.ToString())}'";
-
-            if (value is float f)
-                return $"{f}f";
-
-            if (value is double d)
-                return $"{d}d";
-
-            if (value is decimal m)
-                return $"{m}m";
-
-            if (value is DateTime dt)
-                return $"DateTime.Parse(\"{dt:O}\")";
-
-            if (value is Guid g)
-                return $"Guid.Parse(\"{g:D}\")";
-
-            if (value is Enum e)
-                return $"{value.GetType().FullName}.{e}";
-
-            // For numeric types and everything else, use invariant culture ToString
-            return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "null";
-        }
+        /// <exception cref="ArgumentException">Thrown when there is no C# expression for the value.</exception>
+        private static string FormatValue<T>(T value) => CSharpLiteral.TryFormat(value)
+            ?? throw new ArgumentException(
+                $"A value of type '{typeof(T).FullName}' cannot be written into an expression. Write the expression yourself and pass the value in the rule's parameter.",
+                nameof(value));
 
         /// <summary>
         /// Validates that a parameter name is safe for use in generated C# code.

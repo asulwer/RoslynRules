@@ -211,5 +211,18 @@ namespace RoslynRules.Tests.Models
 
             mermaid.Should().NotContain("[value]"); // raw brackets would break mermaid
         }
+
+        [Fact]
+        public void SingleRule_CanBeDrawnMoreThanOnceAndStaysWhereItIs()
+        {
+            var rule = new Rule { Description = "Root", Expression = "true", ChildRules = { new Rule { Description = "Child", Expression = "true" } } };
+
+            RuleGraphVisualizer.ToDot(rule).Should().Be(RuleGraphVisualizer.ToDot(rule));
+            rule.Workflow.Should().BeNull();
+
+            var workflow = new global::RoslynRules.Models.Workflow { Rules = { rule } };
+            RuleGraphVisualizer.ToMermaid(rule).Should().Contain("Root").And.Contain("Child");
+            rule.Workflow.Should().Be(workflow);
+        }
     }
 }

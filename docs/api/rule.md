@@ -39,7 +39,7 @@ public sealed class Rule
 | `Priority` | `int` | Execution priority — higher values execute first (default: `0`) |
 | `Timeout` | `TimeSpan?` | Per-rule execution timeout (`null` = no timeout) |
 | `CacheDuration` | `TimeSpan?` | Result caching duration (`null` = disabled) |
-| `DependsOnRuleId` | `Guid?` | Rule that must succeed before this one runs; otherwise this rule is skipped |
+| `DependsOnRuleId` | `Guid?` | Rule that must succeed before this one runs; otherwise this rule is skipped. Can be any rule in the workflow except a parent |
 | `WorkflowId` | `Guid?` | Id of the workflow; follows `Workflow` |
 | `ParentRuleId` | `Guid?` | Id of the parent rule; follows `ParentRule` |
 | `ChildRules` | `IList<Rule>` | Child rules evaluated bottom-up before parent |
