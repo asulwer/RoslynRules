@@ -14,10 +14,10 @@ Thank you for your interest in contributing! This project welcomes bug reports, 
 
 1. **Fork** the repository on GitHub
 2. **Clone** your fork locally
-3. **Build** the solution: `dotnet build`
-4. **Run tests**: `dotnet test`
+3. **Turn on the commit hook**: `git config core.hooksPath .githooks`
+4. **Build** the solution: `dotnet build`
 5. **Create a branch**: `git checkout -b feature/my-change`
-6. **Commit** with a descriptive message (see format below)
+6. **Commit** with a descriptive message (see format below). The hook runs all tests first
 7. **Push** and open a Pull Request
 
 ---
@@ -26,8 +26,8 @@ Thank you for your interest in contributing! This project welcomes bug reports, 
 
 ### Requirements
 
-- .NET 8.0 SDK or later
-- Visual Studio 2022, VS Code, or JetBrains Rider
+- .NET 10 SDK or later
+- Visual Studio 2026, VS Code, or JetBrains Rider
 - PowerShell 7+ (for scripts in `/scripts`)
 
 ### Build
@@ -38,15 +38,16 @@ dotnet build --configuration Release
 
 ### Test
 
+The tests run on your machine, not on GitHub. The commit hook runs all of them before each commit and
+refuses the commit if anything fails. To run them yourself, use Test Explorer in Visual Studio, or:
+
 ```bash
 # All tests
-dotnet test
+dotnet build --configuration Release
+dotnet exec RoslynRules.Tests/bin/Release/net10.0/RoslynRules.Tests.dll
 
-# With diagnostics
-dotnet test --logger "console;verbosity=detailed"
-
-# Specific project
-dotnet test RoslynRules.Tests
+# One class
+dotnet exec RoslynRules.Tests/bin/Release/net10.0/RoslynRules.Tests.dll -class "*RuleTimeoutTests"
 ```
 
 ### Benchmarks

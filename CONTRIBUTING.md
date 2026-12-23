@@ -8,21 +8,25 @@ Thank you for your interest in contributing! This document outlines the process 
 2. Create a feature branch from `master`
 3. Make your changes
 4. Add or update tests
-5. Ensure all tests pass (`dotnet test`)
+5. Ensure all tests pass; the commit hook below checks this
 6. Submit a pull request
 
 ## Development Setup
 
 Requirements:
-- .NET 9.0 SDK or later
-- Visual Studio 2022, VS Code, or JetBrains Rider
+- .NET 10 SDK or later
+- Visual Studio 2026, VS Code, or JetBrains Rider
 
 ```bash
 git clone https://github.com/asulwer/RoslynRules.git
 cd RoslynRules
-dotnet build
-dotnet test
+git config core.hooksPath .githooks
+dotnet build --configuration Release
+dotnet exec RoslynRules.Tests/bin/Release/net10.0/RoslynRules.Tests.dll
 ```
+
+The tests run on your machine, not on GitHub. The `git config` line turns on a hook that builds the
+solution and runs every test before each commit, and refuses the commit if anything fails.
 
 ## Pull Request Process
 
