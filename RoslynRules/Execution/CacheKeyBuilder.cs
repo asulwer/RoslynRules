@@ -195,7 +195,7 @@ namespace RoslynRules.Execution
                 var current = type;
                 for (; current is not null && current != typeof(object) && current != typeof(ValueType); current = current.BaseType)
                 {
-                    var isFramework = current.IsArray || ParameterAssemblies.IsFramework(current.Assembly.GetName().Name);
+                    var isFramework = current.IsArray || FrameworkAssembly.Matches(current.Assembly.GetName().Name);
                     if (isFramework && IsFrameworkCollection(current))
                     {
                         return new Contents

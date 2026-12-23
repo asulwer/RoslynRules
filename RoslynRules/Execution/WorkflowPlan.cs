@@ -48,6 +48,9 @@ namespace RoslynRules.Execution
         /// <summary>The same rules grouped into steps. The rules of one step can run at the same time.</summary>
         public CompiledRule[][] Steps { get; private set; } = Array.Empty<CompiledRule[]>();
 
+        /// <summary>Whether any rule looks at the result of another one.</summary>
+        public bool UsesDependencies => Array.Exists(Rules, r => r.UsesDependencies);
+
         private WorkflowPlan(Rule[] rules, long revision, CompileSettings settings)
         {
             Revision = revision;

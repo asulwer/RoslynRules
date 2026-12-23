@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Rules compile about twice as fast, because they share the assemblies they refer to instead of reading them again for each rule
-- Running a workflow with 315 rules takes about half the time and less than half the memory it did, because the order is only worked out when rules change
+- Running a workflow with 315 rules takes about half the time it did, because the order is only worked out when rules change. Without dependencies between rules, it also uses a small fraction of the memory
 
 ### Fixed
 

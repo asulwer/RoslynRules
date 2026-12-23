@@ -80,7 +80,7 @@ namespace RoslynRules.Compiler
                 .Concat(Try(() => type.GetInterfaces()));
 
             // The framework's own types only use other framework types, which are loaded with them.
-            if (IsFramework(type.Assembly.GetName().Name))
+            if (FrameworkAssembly.Matches(type.Assembly.GetName().Name))
                 return used;
 
             return used
@@ -96,10 +96,10 @@ namespace RoslynRules.Compiler
         /// </summary>
         private void AddForwardingAssemblies()
         {
-            var frameworkTypes = _types.Where(t => IsFramework(t.Assembly.GetName().Name)).ToArray();
-            foreach (var assembly in _exposed.Where(a => !IsFramework(a.GetName().Name)).ToArray())
+            var frameworkTypes = _types.Where(t => FrameworkAssembly.Matches(t.Assembly.GetName().Name)).ToArray();
+            foreach (var assembly in _exposed.Where(a => !FrameworkAssembly.Matches(a.GetName().Name)).ToArray())
             {
-                foreach (var reference in assembly.GetReferencedAssemblies().Where(r => IsFramework(r.Name)))
+                foreach (var reference in assembly.GetReferencedAssemblies().Where(r => FrameworkAssembly.Matches(r.Name)))
                 {
                     if (TryLoad(reference) is { } loaded && !_exposed.Contains(loaded) &&
                         frameworkTypes.Any(t => loaded.GetType(t.FullName!) == t))
@@ -109,10 +109,6 @@ namespace RoslynRules.Compiler
                 }
             }
         }
-
-        internal static bool IsFramework(string? name) =>
-            name is "System" or "mscorlib" or "netstandard" ||
-            name is not null && (name.StartsWith("System.", StringComparison.Ordinal) || name.StartsWith("Microsoft.", StringComparison.Ordinal));
 
         /// <summary>Loads an assembly, or returns null when the app does not have it.</summary>
         public static Assembly? TryLoad(AssemblyName name)

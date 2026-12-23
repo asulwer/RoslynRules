@@ -398,7 +398,7 @@ namespace RoslynRules.Models
             if (!rule.IsActive)
                 return rule.SkipInactive();
 
-            var context = CreateContext(rule);
+            var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
                 dependency.Execute(context, parameter);
             return rule.Execute(context, parameter);
@@ -425,7 +425,7 @@ namespace RoslynRules.Models
             if (!rule.IsActive)
                 return rule.SkipInactive();
 
-            var context = CreateContext(rule);
+            var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
             {
                 await dependency.ExecuteAsync(context, parameter);
@@ -442,9 +442,9 @@ namespace RoslynRules.Models
             => AllRules(_rules.Items).FirstOrDefault(r => r.Id == ruleId) ?? throw new RuleNotFoundException(ruleId, Id, Description);
 
         /// <summary>A context is only needed to look at the result of another rule, or for profiling.</summary>
-        private RuleContext? CreateContext(CompiledRule rule)
+        private RuleContext? CreateContext(bool usesDependencies)
             => _profiler is { } profiler ? new RuleContext { Profiler = profiler }
-                : rule.UsesDependencies ? new RuleContext()
+                : usesDependencies ? new RuleContext()
                 : null;
 
         // ==================== SYNCHRONOUS EXECUTION ====================
@@ -463,8 +463,9 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext { Profiler = _profiler };
-            foreach (var rule in GetPlan(parameter).Ordered)
+            var plan = GetPlan(parameter);
+            var context = CreateContext(plan.UsesDependencies);
+            foreach (var rule in plan.Ordered)
             {
                 yield return rule.Execute(context, parameter);
             }
@@ -485,7 +486,7 @@ namespace RoslynRules.Models
                 return Array.Empty<RuleResult>();
 
             var plan = GetPlan(parameter);
-            var context = new RuleContext { Profiler = _profiler };
+            var context = CreateContext(plan.UsesDependencies);
             var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
             // Each step runs every rule whose dependency ran in an earlier step.
@@ -525,8 +526,9 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext { Profiler = _profiler };
-            foreach (var rule in GetPlan(parameter).Ordered)
+            var plan = GetPlan(parameter);
+            var context = CreateContext(plan.UsesDependencies);
+            foreach (var rule in plan.Ordered)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 yield return await rule.ExecuteAsync(context, parameter);
@@ -552,7 +554,7 @@ namespace RoslynRules.Models
                 return Array.Empty<RuleResult>();
 
             var plan = GetPlan(parameter);
-            var context = new RuleContext { Profiler = _profiler };
+            var context = CreateContext(plan.UsesDependencies);
             var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
             // Each step runs every rule whose dependency ran in an earlier step.
@@ -590,11 +592,12 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext { Profiler = _profiler };
+            var plan = GetPlan(parameter);
+            var context = CreateContext(plan.UsesDependencies);
 
             // Only rules whose dependency has already run are placed in a chunk, so a dependent rule never
             // runs at the same time as its dependency. What does not fit goes into a later chunk.
-            var remaining = new List<CompiledRule>(GetPlan(parameter).Ordered);
+            var remaining = new List<CompiledRule>(plan.Ordered);
             while (remaining.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
