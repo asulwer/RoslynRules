@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Hot reload.** `WorkflowReloader.Watch` (namespace `RoslynRules.HotReload`) serves a compiled workflow from a rules file and swaps in a new one when the file changes, without a restart. Executions in progress finish on the old version, and a broken file keeps the last good workflow. A file that is broken at startup throws. See [Hot Reload](docs/hot-reload.md)
+- **Profiler.** `ProfilerSession.Start` (namespace `RoslynRules.Profiling`) records every rule a workflow runs, and reports self and total time per rule or a flame graph for [speedscope](https://www.speedscope.app). It covers all execution methods, and has no measurable cost when no session is active. See [Profiling](docs/profiling.md)
 
 ### Fixed
 

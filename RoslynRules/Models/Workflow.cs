@@ -24,6 +24,7 @@ namespace RoslynRules.Models
         private ExpressionCompiler _compiler = new ExpressionCompiler();
         private List<Rule> _rules = new List<Rule>();
         private bool _isCompiled;
+        private volatile Profiling.ProfilerSession? _profiler;
 
         /// <summary>
         /// Initializes a new workflow with default values.
@@ -371,6 +372,14 @@ namespace RoslynRules.Models
             _isCompiled = true;
         }
 
+        // ==================== PROFILING ====================
+
+        internal bool TryAttachProfiler(Profiling.ProfilerSession session)
+            => Interlocked.CompareExchange(ref _profiler, session, null) is null;
+
+        internal void DetachProfiler(Profiling.ProfilerSession session)
+            => Interlocked.CompareExchange(ref _profiler, null, session);
+
         // ==================== DEPENDENCY MANAGEMENT ====================
 
         /// <summary>
@@ -429,7 +438,7 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext();
+            var context = new RuleContext { Profiler = _profiler };
             var orderedRules = GetExecutionOrder();
 
             foreach (var rule in orderedRules)
@@ -456,7 +465,7 @@ namespace RoslynRules.Models
             if (orderedRules.Count == 0)
                 return Array.Empty<RuleResult>();
 
-            var context = new RuleContext();
+            var context = new RuleContext { Profiler = _profiler };
 
             // Level-based execution: each pass runs every rule whose dependencies are already
             // satisfied (in parallel), then advances. Collecting all runnable rules per pass —
@@ -519,7 +528,7 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext();
+            var context = new RuleContext { Profiler = _profiler };
             var orderedRules = GetExecutionOrder();
 
             foreach (var rule in orderedRules)
@@ -551,7 +560,7 @@ namespace RoslynRules.Models
             if (orderedRules.Count == 0)
                 return Array.Empty<RuleResult>();
 
-            var context = new RuleContext();
+            var context = new RuleContext { Profiler = _profiler };
 
             // Level-based execution: each pass runs all rules whose dependencies are satisfied,
             // concurrently. Dangling dependencies are tolerated like sequential Execute.
@@ -612,7 +621,7 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var context = new RuleContext();
+            var context = new RuleContext { Profiler = _profiler };
             var orderedRules = GetExecutionOrder();
 
             // Only rules whose dependencies are already satisfied are placed in a chunk, so a

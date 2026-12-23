@@ -13,6 +13,8 @@ High-performance .NET rules engine with Roslyn compilation, typed delegates, and
 
 ### [Hot Reload](hot-reload.md) — Changing rules without restarting
 
+### [Profiling](profiling.md) — Finding out where a workflow spends its time
+
 ### [Native AOT](aot.md) — Running rules under Native AOT with the source generator
 
 ## What Makes It Fast

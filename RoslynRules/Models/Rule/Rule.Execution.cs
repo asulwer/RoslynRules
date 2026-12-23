@@ -1,5 +1,6 @@
 using RoslynRules.Exceptions;
 using RoslynRules.Execution;
+using RoslynRules.Profiling;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -33,6 +34,32 @@ namespace RoslynRules.Models
         /// <returns>Result of the rule evaluation.</returns>
         public RuleResult ExecuteWithContext(RuleContext? context, RuleParameter parameter)
         {
+            if (context?.Profiler is not { } profiler)
+                return ExecuteAndRecord(context, parameter, null);
+
+            var invocation = profiler.Begin(this);
+            try
+            {
+                var result = ExecuteAndRecord(context, parameter, invocation);
+                invocation.Complete(result);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                invocation.Complete(ex);
+                throw;
+            }
+            finally
+            {
+                profiler.End(invocation);
+            }
+        }
+
+        /// <summary>
+        /// Executes the rule, records metrics, logs, and stores the result in the context.
+        /// </summary>
+        private RuleResult ExecuteAndRecord(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation)
+        {
             if (TrySkipForFailedDependency(context, out var skipped))
                 return skipped;
 
@@ -42,7 +69,7 @@ namespace RoslynRules.Models
 
             try
             {
-                result = ExecuteCore(context, parameter);
+                result = ExecuteCore(context, parameter, invocation);
             }
             catch (RulesException)
             {
@@ -102,7 +129,8 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
-        private RuleResult ExecuteCore(RuleContext? context, RuleParameter parameter)
+        /// <param name="invocation">The invocation being profiled, or null.</param>
+        private RuleResult ExecuteCore(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation)
         {
             if (!IsActive)
                 return new RuleResult(true, Id, GetLocalizedDescription(), IsActive);
@@ -118,7 +146,11 @@ namespace RoslynRules.Models
             {
                 var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
                 if (_resultCache.TryGet(cacheKey, out var cachedResult))
+                {
+                    if (invocation is not null)
+                        invocation.Outcome = RuleOutcome.Cached;
                     return cachedResult;
+                }
             }
 
             var sw = Stopwatch.StartNew();
@@ -127,7 +159,7 @@ namespace RoslynRules.Models
             var executingArgs = new RuleExecutingEventArgs(this, parameter);
             OnRuleExecuting?.Invoke(this, executingArgs);
             if (executingArgs.Cancel)
-                return CompleteCancelled(executingArgs, sw);
+                return CompleteCancelled(executingArgs, sw, invocation);
 
             RuleResult result;
             try
@@ -171,8 +203,11 @@ namespace RoslynRules.Models
         /// Completes a rule skipped via <see cref="RuleExecutingEventArgs.Cancel"/>. The result is
         /// deliberately not cached: nothing was evaluated, so a later run must evaluate the rule.
         /// </summary>
-        private RuleResult CompleteCancelled(RuleExecutingEventArgs executingArgs, Stopwatch sw)
+        private RuleResult CompleteCancelled(RuleExecutingEventArgs executingArgs, Stopwatch sw, RuleInvocation? invocation)
         {
+            if (invocation is not null)
+                invocation.Outcome = RuleOutcome.Cancelled;
+
             var result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, Value: null,
                 ChildResults: new List<RuleResult>(),
                 Exception: executingArgs.CancelReason != null
@@ -310,7 +345,35 @@ namespace RoslynRules.Models
         /// <param name="context">Context containing results of previously executed rules.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
         /// <returns>Task containing the rule evaluation result.</returns>
-        public async Task<RuleResult> ExecuteWithContextAsync(RuleContext? context, RuleParameter parameter)
+        public Task<RuleResult> ExecuteWithContextAsync(RuleContext? context, RuleParameter parameter)
+            => context?.Profiler is { } profiler
+                ? ExecuteProfiledAsync(profiler, context, parameter)
+                : ExecuteAndRecordAsync(context, parameter, null);
+
+        private async Task<RuleResult> ExecuteProfiledAsync(ProfilerSession profiler, RuleContext context, RuleParameter parameter)
+        {
+            var invocation = profiler.Begin(this);
+            try
+            {
+                var result = await ExecuteAndRecordAsync(context, parameter, invocation);
+                invocation.Complete(result);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                invocation.Complete(ex);
+                throw;
+            }
+            finally
+            {
+                profiler.End(invocation);
+            }
+        }
+
+        /// <summary>
+        /// Executes the rule asynchronously, records metrics, logs, and stores the result in the context.
+        /// </summary>
+        private async Task<RuleResult> ExecuteAndRecordAsync(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation)
         {
             if (TrySkipForFailedDependency(context, out var skipped))
                 return skipped;
@@ -321,7 +384,7 @@ namespace RoslynRules.Models
 
             try
             {
-                result = await ExecuteCoreAsync(context, parameter);
+                result = await ExecuteCoreAsync(context, parameter, invocation);
             }
             catch (RulesException)
             {
@@ -363,7 +426,8 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
-        private async Task<RuleResult> ExecuteCoreAsync(RuleContext? context, RuleParameter parameter)
+        /// <param name="invocation">The invocation being profiled, or null.</param>
+        private async Task<RuleResult> ExecuteCoreAsync(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation)
         {
             if (!IsActive)
                 return new RuleResult(true, Id, GetLocalizedDescription(), IsActive);
@@ -376,7 +440,11 @@ namespace RoslynRules.Models
             {
                 var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
                 if (_resultCache.TryGet(cacheKey, out var cachedResult))
+                {
+                    if (invocation is not null)
+                        invocation.Outcome = RuleOutcome.Cached;
                     return cachedResult;
+                }
             }
 
             var sw = Stopwatch.StartNew();
@@ -385,7 +453,7 @@ namespace RoslynRules.Models
             var executingArgs = new RuleExecutingEventArgs(this, parameter);
             OnRuleExecuting?.Invoke(this, executingArgs);
             if (executingArgs.Cancel)
-                return CompleteCancelled(executingArgs, sw);
+                return CompleteCancelled(executingArgs, sw, invocation);
 
             RuleResult result;
             try

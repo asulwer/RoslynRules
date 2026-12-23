@@ -15,6 +15,11 @@ namespace RoslynRules.Execution
         private readonly ConcurrentDictionary<Guid, RuleResult> _results = new ConcurrentDictionary<Guid, RuleResult>();
 
         /// <summary>
+        /// Records the rules executed with this context, or null when the workflow is not being profiled.
+        /// </summary>
+        internal Profiling.ProfilerSession? Profiler { get; init; }
+
+        /// <summary>
         /// Stores the result of a rule execution.
         /// Thread-safe. Called by the workflow engine after each rule completes.
         /// </summary>
