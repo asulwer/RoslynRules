@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build solution
+        run: dotnet build --configuration Release
+
+      - name: Run all tests
+        # Run the test executable directly; `dotnet test` (VSTest) is not supported for
+        # Microsoft.Testing.Platform projects (see https://aka.ms/dotnet-test-mtp-error).
+        run: dotnet exec RoslynRules.Tests/bin/Release/net10.0/RoslynRules.Tests.dll

@@ -11,6 +11,8 @@ High-performance .NET rules engine with Roslyn compilation, typed delegates, and
 
 ### [Migration Guide](migration.md) — Moving from Microsoft.RulesEngine
 
+### [Hot Reload](hot-reload.md) — Changing rules without restarting
+
 ### [Native AOT](aot.md) — Running rules under Native AOT with the source generator
 
 ## What Makes It Fast

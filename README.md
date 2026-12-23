@@ -166,6 +166,21 @@ var results = workflow.Execute(
     new RuleParameter("order", typeof(Order), new Order(9.99m, 5)));
 ```
 
+## Hot Reload
+
+Serve rules from a file and pick up changes without restarting:
+
+```csharp
+using var reloader = WorkflowReloader.Watch(
+    "rules.json",
+    new RuleParameter("customer", typeof(Customer)),
+    path => JsonRuleLoader.LoadWorkflowFromFile(path));
+
+var results = reloader.Current.Execute(new RuleParameter("customer", typeof(Customer), customer));
+```
+
+If a changed file is broken, the last good rules keep running. See the [Hot Reload guide](docs/hot-reload.md).
+
 ## Native AOT
 
 `Compile(...)` uses Roslyn, which isn't available under Native AOT. For AOT deployments, add the
