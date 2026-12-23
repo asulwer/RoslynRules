@@ -28,9 +28,22 @@ var rule = new Rule
 - Opt-in per-rule via `CacheDuration` (`null` = disabled)
 - Thread-safe via `ConcurrentDictionary`
 - Lazy expiration on read
-- Cache key = rule ID + all parameter values
+- Two parameter values only share a result when they hold **exactly the same data**: fields, properties, items and nested objects
+- The result belongs to the value as it was **before** the rule ran, even if the action changes it
 - Only final result cached; children evaluated independently
 - Exceptions **not** cached — subsequent calls re-evaluate
+
+---
+
+## What Is Not Cached
+
+Some values can't be compared reliably. The rule then runs every time, as if caching were off:
+
+- Queries and other sequences that are not a collection yet, such as the result of `Where(...)`. Call `ToList()` first
+- Objects that hold framework classes such as streams, database connections or `Lazy<T>`, or that have event handlers attached. This includes Entity Framework's lazy-loading proxies
+- Under Native AOT, your own classes and structs
+
+Making the comparison takes time for large objects. Only cache rules that take longer than that.
 
 ---
 

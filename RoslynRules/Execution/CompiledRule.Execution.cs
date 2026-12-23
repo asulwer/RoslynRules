@@ -142,17 +142,8 @@ namespace RoslynRules.Execution
         {
             CheckCanRun(parameter);
 
-            // Check cache first
-            if (Cache is not null)
-            {
-                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
-                if (Cache.TryGet(cacheKey, out var cachedResult))
-                {
-                    if (invocation is not null)
-                        invocation.Outcome = RuleOutcome.Cached;
-                    return cachedResult;
-                }
-            }
+            if (TryGetCached(parameter, invocation, out var cacheKey, out var cached))
+                return cached;
 
             var start = Stopwatch.GetTimestamp();
 
@@ -172,7 +163,7 @@ namespace RoslynRules.Execution
                 throw;
             }
 
-            CompleteEvaluated(result, parameter, start);
+            CompleteEvaluated(result, cacheKey, start);
             return result;
         }
 
@@ -217,15 +208,28 @@ namespace RoslynRules.Execution
         /// <summary>
         /// Fires OnRuleExecuted for an evaluated rule and caches the result if caching is enabled.
         /// </summary>
-        private void CompleteEvaluated(RuleResult result, RuleParameter parameter, long start)
+        private void CompleteEvaluated(RuleResult result, string? cacheKey, long start)
         {
             Source.RaiseExecuted(result, start);
 
-            if (Cache is not null)
-            {
-                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
-                Cache.Set(cacheKey, result, CacheDuration!.Value);
-            }
+            if (cacheKey is not null)
+                Cache!.Set(cacheKey, result, CacheDuration!.Value);
+        }
+
+        /// <summary>
+        /// Looks for a cached result. The key is null when this rule or value is not cached. It is made before
+        /// the rule runs, because the action may change the value.
+        /// </summary>
+        private bool TryGetCached(RuleParameter parameter, RuleInvocation? invocation, out string? key, out RuleResult result)
+        {
+            result = default;
+            key = Cache is null ? null : CacheKeyBuilder.Build(parameter);
+            if (key is null || !Cache!.TryGet(key, out result))
+                return false;
+
+            if (invocation is not null)
+                invocation.Outcome = RuleOutcome.Cached;
+            return true;
         }
 
         /// <summary>
@@ -400,17 +404,8 @@ namespace RoslynRules.Execution
         {
             CheckCanRun(parameter);
 
-            // Check cache first
-            if (Cache is not null)
-            {
-                var cacheKey = CacheKeyBuilder.Build(Id, parameter);
-                if (Cache.TryGet(cacheKey, out var cachedResult))
-                {
-                    if (invocation is not null)
-                        invocation.Outcome = RuleOutcome.Cached;
-                    return cachedResult;
-                }
-            }
+            if (TryGetCached(parameter, invocation, out var cacheKey, out var cached))
+                return cached;
 
             var start = Stopwatch.GetTimestamp();
 
@@ -441,7 +436,7 @@ namespace RoslynRules.Execution
                 throw;
             }
 
-            CompleteEvaluated(result, parameter, start);
+            CompleteEvaluated(result, cacheKey, start);
             return result;
         }
 

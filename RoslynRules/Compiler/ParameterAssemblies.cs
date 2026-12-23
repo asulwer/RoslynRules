@@ -110,7 +110,7 @@ namespace RoslynRules.Compiler
             }
         }
 
-        private static bool IsFramework(string? name) =>
+        internal static bool IsFramework(string? name) =>
             name is "System" or "mscorlib" or "netstandard" ||
             name is not null && (name.StartsWith("System.", StringComparison.Ordinal) || name.StartsWith("Microsoft.", StringComparison.Ordinal));
 
