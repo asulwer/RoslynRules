@@ -194,7 +194,9 @@ namespace RoslynRules.Tests.HotReload
             using var reloader = Manual();
             using var stop = new CancellationTokenSource();
 
-            var workers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+            // Dedicated threads: other tests may keep the thread pool busy.
+            using var running = new CountdownEvent(4);
+            var workers = Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(() =>
             {
                 var runs = 0;
                 while (!stop.IsCancellationRequested)
@@ -202,10 +204,12 @@ namespace RoslynRules.Tests.HotReload
                     var results = reloader.Current.ExecuteParallel(new RuleParameter("x", typeof(int), 0));
                     results.Should().HaveCount(2);
                     results[0].Success.Should().Be(results[1].Success);
-                    runs++;
+                    if (runs++ == 0)
+                        running.Signal();
                 }
                 return runs;
-            })).ToArray();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            running.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken).Should().BeTrue();
 
             for (var i = 1; i <= 20; i++)
             {
