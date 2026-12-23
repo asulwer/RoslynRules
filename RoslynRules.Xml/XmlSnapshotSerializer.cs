@@ -9,8 +9,7 @@ namespace RoslynRules.Xml;
 /// XML serializer for workflow and rule snapshots.
 /// Uses System.Xml.Linq for AOT/trimming compatibility.
 /// 
-/// JIT: Can serialize (create snapshots) and deserialize.
-/// AOT: Can only deserialize pre-existing snapshots.
+/// Works under both JIT and AOT. A snapshot stores rule definitions, not compiled code.
 /// </summary>
 public sealed class XmlSnapshotSerializer : ISnapshotSerializer
 {

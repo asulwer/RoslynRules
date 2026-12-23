@@ -117,7 +117,8 @@ namespace RoslynRules.Exceptions
 
     /// <summary>
     /// Thrown when a JIT-only API is called in an AOT/trimming environment.
-    /// Use snapshots (JsonSnapshotSerializer / XmlSnapshotSerializer) for AOT-safe rule loading.
+    /// Under AOT, compile rules at build time with the RoslynRules.SourceGenerator package and call
+    /// <see cref="Models.Workflow.BindCompiled"/> instead.
     /// </summary>
     public class AotCompatibilityException : RulesException
     {
@@ -125,8 +126,8 @@ namespace RoslynRules.Exceptions
 
         public AotCompatibilityException(string apiName)
             : base($"'{apiName}' is not available in AOT/trimming mode. " +
-                   "Compile rules in a JIT environment, create snapshots with SnapshotManager, " +
-                   "then load and execute those snapshots in AOT. See docs/snapshots.md for the two-stage deployment pattern.")
+                   "Compile rules at build time with the RoslynRules.SourceGenerator package " +
+                   "and call BindCompiled instead of Compile. See https://github.com/asulwer/RoslynRules/blob/master/docs/aot.md")
         {
             ApiName = apiName;
         }

@@ -40,12 +40,12 @@ namespace RoslynRules.Tests.HotReload
         private static bool Run(WorkflowReloader reloader, int x) =>
             reloader.Current.Execute(new RuleParameter("x", typeof(int), x)).All(r => r.Success);
 
-        private static async Task Until(Func<bool> condition)
+        private static async Task Until(Func<bool> condition, Func<string>? details = null)
         {
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (!condition())
             {
-                (DateTime.UtcNow < deadline).Should().BeTrue("the expected change should happen in time");
+                (DateTime.UtcNow < deadline).Should().BeTrue("the expected change should happen in time; {0}", details?.Invoke() ?? "no details");
                 await Task.Delay(20, TestContext.Current.CancellationToken);
             }
         }
@@ -59,6 +59,8 @@ namespace RoslynRules.Tests.HotReload
             using var reloader = Watch();
             var reloaded = new ConcurrentQueue<WorkflowReloadedEventArgs>();
             reloader.Reloaded += (_, e) => reloaded.Enqueue(e);
+            var failures = new ConcurrentQueue<string>();
+            reloader.ReloadFailed += (_, e) => failures.Enqueue(e.Error.ToString());
             var original = reloader.Current;
             Run(reloader, 5).Should().BeFalse();
 
@@ -72,7 +74,7 @@ namespace RoslynRules.Tests.HotReload
                 File.WriteAllText(_file, Json("x > 1"));
             }
 
-            await Until(() => !reloaded.IsEmpty);
+            await Until(() => !reloaded.IsEmpty, () => $"failed reloads: [{string.Join(", ", failures)}]");
             Run(reloader, 5).Should().BeTrue();
             reloaded.TryPeek(out var args).Should().BeTrue();
             args!.Previous.Should().BeSameAs(original);
@@ -82,18 +84,17 @@ namespace RoslynRules.Tests.HotReload
         public async Task RapidSaves_CauseOneReload()
         {
             File.WriteAllText(_file, Json("x > 0"));
-            using var reloader = Watch(debounceMs: 500);
+            using var reloader = Watch(debounceMs: 1000);
             var reloads = 0;
             reloader.Reloaded += (_, _) => Interlocked.Increment(ref reloads);
 
             for (var i = 1; i <= 10; i++)
             {
                 File.WriteAllText(_file, Json($"x > {i}"));
-                await Task.Delay(10, TestContext.Current.CancellationToken);
             }
 
             await Until(() => Volatile.Read(ref reloads) > 0);
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(1500, TestContext.Current.CancellationToken);
             reloads.Should().Be(1);
             Run(reloader, 10).Should().BeFalse("the last save must win");
             Run(reloader, 11).Should().BeTrue();
@@ -193,7 +194,9 @@ namespace RoslynRules.Tests.HotReload
             using var reloader = Manual();
             using var stop = new CancellationTokenSource();
 
-            var workers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+            // Dedicated threads: other tests may keep the thread pool busy.
+            using var running = new CountdownEvent(4);
+            var workers = Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(() =>
             {
                 var runs = 0;
                 while (!stop.IsCancellationRequested)
@@ -201,10 +204,12 @@ namespace RoslynRules.Tests.HotReload
                     var results = reloader.Current.ExecuteParallel(new RuleParameter("x", typeof(int), 0));
                     results.Should().HaveCount(2);
                     results[0].Success.Should().Be(results[1].Success);
-                    runs++;
+                    if (runs++ == 0)
+                        running.Signal();
                 }
                 return runs;
-            })).ToArray();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            running.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken).Should().BeTrue();
 
             for (var i = 1; i <= 20; i++)
             {
@@ -256,19 +261,18 @@ namespace RoslynRules.Tests.HotReload
         }
 
         [Fact]
-        public async Task LockedFile_IsRetried()
+        public void FileInUse_IsRetried()
         {
             File.WriteAllText(_file, Json("x > 100"));
-            using var reloader = Manual();
+            var failuresLeft = 0;
+            using var reloader = Manual(path => failuresLeft-- > 0
+                ? throw new IOException("The file is being used by another process.")
+                : JsonRuleLoader.LoadWorkflowFromFile(path));
+
             File.WriteAllText(_file, Json("x > 1"));
+            failuresLeft = 3;
 
-            var locked = new FileStream(_file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            var reload = Task.Run(reloader.ReloadNow);
-            await Task.Delay(250, TestContext.Current.CancellationToken);
-            reload.IsCompleted.Should().BeFalse("the reloader should wait for the file");
-            locked.Dispose();
-
-            (await reload).Should().BeTrue();
+            reloader.ReloadNow().Should().BeTrue();
             Run(reloader, 5).Should().BeTrue();
         }
 

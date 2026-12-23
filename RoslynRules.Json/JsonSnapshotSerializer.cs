@@ -8,8 +8,7 @@ namespace RoslynRules.Json;
 /// JSON serializer for workflow and rule snapshots.
 /// Uses System.Text.Json source generators for AOT/trimming compatibility.
 /// 
-/// JIT: Can serialize (create snapshots) and deserialize.
-/// AOT: Can only deserialize pre-existing snapshots.
+/// Works under both JIT and AOT. A snapshot stores rule definitions, not compiled code.
 /// </summary>
 public sealed class JsonSnapshotSerializer : ISnapshotSerializer
 {

@@ -9,8 +9,8 @@ namespace RoslynRules.Snapshots;
 /// Represents a fully compiled workflow that can be executed but not modified.
 /// Created by compiling a Workflow and capturing all compiled delegates.
 /// 
-/// JIT: Can create CompiledWorkflow instances via Workflow.Compile().
-/// AOT: Can only execute pre-existing CompiledWorkflow instances loaded from snapshots.
+/// JIT-only: created by compiling with Roslyn. Under AOT, use <see cref="Workflow"/> with
+/// <see cref="Workflow.BindCompiled"/> instead.
 /// </summary>
 public sealed class CompiledWorkflow
 {
@@ -115,8 +115,7 @@ public sealed class CompiledWorkflow
 
     /// <summary>
     /// Gets a snapshot of this compiled workflow for serialization.
-    /// JIT-only: requires reflection to capture rule state.
-    /// AOT: snapshots can only be created by JIT, not consumed.
+    /// The snapshot contains the rule definitions, not the compiled code.
     /// </summary>
     public WorkflowSnapshot ToSnapshot()
         => WorkflowSnapshot.FromWorkflow(_workflow);
