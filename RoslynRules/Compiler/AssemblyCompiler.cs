@@ -44,7 +44,9 @@ namespace RoslynRules.Compiler
                 assemblyName,
                 new[] { syntaxTree },
                 references,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                // Compile on this thread. An expression is too small to gain from Roslyn's parallelism,
+                // which needs free thread-pool threads and stalls while the pool is busy.
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, concurrentBuild: false));
 
             // Compile into a memory stream (no disk writes).
             using var ms = new MemoryStream();

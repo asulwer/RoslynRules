@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Rules compiled with `Compile` that contain `await` were run by blocking the calling thread, even by the async methods. `ExecuteParallelAsync` and `ExecuteBufferedAsync` therefore ran them one after another, and their `Timeout` did not fire. They are now awaited and run concurrently, so rules that share a mutable parameter must be safe to run at the same time. Rules bound with `BindCompiled` were not affected
 - The `Timeout` of a synchronously executed rule could fire late, or not at all, while the thread pool was busy
+- Compiling a rule could stall while the thread pool was busy, because Roslyn waited for pool threads. Each rule now compiles on the calling thread, at the same speed
 - The `AotCompatibilityException` message and the docs recommended running snapshots under Native AOT, which throws `NotCompiledException` because snapshots do not contain compiled code. They now point to the source generator and `BindCompiled`
 
 ## [2026.12.23] - 2026-12-23

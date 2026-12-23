@@ -38,7 +38,8 @@ namespace RoslynRules.HotReload
         private readonly ILogger? _logger;
 
         private readonly object _reloadLock = new();
-        private readonly Timer _debounceTimer;
+        private readonly object _signal = new();
+        private bool _changePending; // guarded by _signal
         private readonly FileSystemWatcher _watcher;
         private volatile CompiledWorkflow _current;
         private volatile bool _disposed;
@@ -70,7 +71,6 @@ namespace RoslynRules.HotReload
             _referenceProvider = referenceProvider;
             _debounce = debounce;
             _logger = logger;
-            _debounceTimer = new Timer(_ => TryReload());
             _watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
@@ -95,6 +95,10 @@ namespace RoslynRules.HotReload
                 Dispose();
                 throw;
             }
+
+            // A dedicated thread, because a thread-pool timer would be delayed for as long as the pool
+            // is busy, and compiling would block a pool thread for seconds.
+            new Thread(ReloadOnChange) { IsBackground = true, Name = "RoslynRules hot reload" }.Start();
         }
 
         /// <summary>
@@ -130,8 +134,8 @@ namespace RoslynRules.HotReload
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
             ArgumentNullException.ThrowIfNull(parameter);
             ArgumentNullException.ThrowIfNull(loader);
-            if (debounce < TimeSpan.Zero)
-                throw new ArgumentOutOfRangeException(nameof(debounce), debounce, "Debounce cannot be negative.");
+            if (debounce < TimeSpan.Zero || debounce > TimeSpan.FromDays(1))
+                throw new ArgumentOutOfRangeException(nameof(debounce), debounce, "Debounce must be between zero and one day.");
 
             var fullPath = Path.GetFullPath(path);
             if (!File.Exists(fullPath))
@@ -161,22 +165,42 @@ namespace RoslynRules.HotReload
         {
             _disposed = true;
             _watcher.Dispose();
-            _debounceTimer.Dispose();
+            lock (_signal)
+            {
+                Monitor.Pulse(_signal); // let the reload thread end
+            }
         }
 
         private void ScheduleReload()
         {
-            if (_disposed)
-                return;
-
-            try
+            lock (_signal)
             {
-                // Restarting the timer on every notification collapses a burst of saves into one reload.
-                _debounceTimer.Change(_debounce, Timeout.InfiniteTimeSpan);
+                _changePending = true;
+                Monitor.Pulse(_signal);
             }
-            catch (ObjectDisposedException)
+        }
+
+        private void ReloadOnChange()
+        {
+            while (true)
             {
-                // Disposed between the check and the call; there is nothing left to reload.
+                lock (_signal)
+                {
+                    while (!_changePending && !_disposed)
+                        Monitor.Wait(_signal);
+
+                    // Start waiting again on every further change, so a burst of saves causes one reload.
+                    while (_changePending && !_disposed)
+                    {
+                        _changePending = false;
+                        Monitor.Wait(_signal, _debounce);
+                    }
+                }
+
+                if (_disposed)
+                    return;
+
+                TryReload();
             }
         }
 
