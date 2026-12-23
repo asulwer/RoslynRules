@@ -1,0 +1,35 @@
+#!/bin/sh
+# Builds the solution and runs every test. The commit is refused if anything fails.
+# Tests run only here, not on GitHub. Enable once per clone: git config core.hooksPath .githooks
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+out=$(mktemp -d) || exit 1
+trap 'rm -rf "$out"' EXIT
+
+echo "pre-commit: building..."
+# No node reuse or shared compiler, so no build processes are left running afterwards.
+if ! dotnet build RoslynRules.slnx -c Release -nodeReuse:false -p:UseSharedCompilation=false -v quiet >"$out/build" 2>&1; then
+    cat "$out/build"
+    echo "pre-commit: the build failed, nothing was committed."
+    exit 1
+fi
+
+echo "pre-commit: running all tests..."
+run() { dotnet exec RoslynRules.Tests/bin/Release/net10.0/RoslynRules.Tests.dll -noLogo -noColor "$@"; }
+
+# The slow stress tests run next to the others. Together the three filters cover every test.
+run -method "*.Stress_Compile1000Expressions*" >"$out/1" 2>&1 & p1=$!
+run -method "*.Stress_*" -method- "*.Stress_Compile1000Expressions*" >"$out/2" 2>&1 & p2=$!
+run -method- "*.Stress_*" >"$out/3" 2>&1 & p3=$!
+
+failed=0
+wait $p1 || { failed=1; cat "$out/1"; }
+wait $p2 || { failed=1; cat "$out/2"; }
+wait $p3 || { failed=1; cat "$out/3"; }
+
+if [ $failed -ne 0 ]; then
+    echo "pre-commit: tests failed, nothing was committed."
+    exit 1
+fi
+grep -h "Total:" "$out/1" "$out/2" "$out/3"
+echo "pre-commit: all tests passed."
