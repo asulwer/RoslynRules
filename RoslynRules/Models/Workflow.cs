@@ -228,8 +228,8 @@ namespace RoslynRules.Models
                 return errors.ToArray();
             }
 
-            // 2. Validate each top-level rule, passing available IDs for dependency checks.
-            var availableIds = activeRules.Select(r => r.Id).ToList();
+            // 2. Validate each rule. It can depend on any rule that is not switched off, at every level.
+            var availableIds = ActiveRules(_rules.Items).Select(r => r.Id).ToHashSet();
             foreach (var rule in activeRules)
             {
                 errors.AddRange(rule.ValidateAll(availableIds));
@@ -248,88 +248,29 @@ namespace RoslynRules.Models
                 }
             }
 
-            // 4. Validate dependency chains: no cycles, all referenced rules exist.
-            ValidateDependencies(errors);
+            // 4. Check that rules do not depend on each other in a circle. That needs unique IDs.
+            if (duplicates.Count == 0)
+            {
+                try
+                {
+                    WorkflowPlan.CheckOrder(_rules.Items);
+                }
+                catch (CircularReferenceException ex)
+                {
+                    errors.Add(new ValidationError(
+                        ex.Message, ValidationErrorType.CircularReference, ex.RuleId, ex.RuleDescription));
+                }
+            }
 
             return errors.ToArray();
         }
 
-        /// <summary>
-        /// Validates that all DependsOnRuleId references are valid and form no cycles.
-        /// Errors are collected into the provided list instead of thrown.
-        /// </summary>
-        private void ValidateDependencies(List<ValidationError> errors)
-        {
-            var activeRules = Rules.Where(r => r.IsActive).ToList();
-            var ruleLookup = new Dictionary<Guid, Rule>();
-            foreach (var rule in activeRules)
-            {
-                if (!ruleLookup.ContainsKey(rule.Id))
-                {
-                    ruleLookup[rule.Id] = rule;
-                }
-                // Duplicate IDs are reported separately by ValidateAll
-            }
-            var visited = new HashSet<Guid>();
-            var recursionStack = new HashSet<Guid>();
-
-            foreach (var rule in activeRules)
-            {
-                if (!visited.Contains(rule.Id))
-                {
-                    try
-                    {
-                        ValidateDependencyChain(rule, ruleLookup, visited, recursionStack);
-                    }
-                    catch (CircularReferenceException ex)
-                    {
-                        errors.Add(new ValidationError(
-                            ex.Message, ValidationErrorType.CircularReference, ex.RuleId, ex.RuleDescription));
-                    }
-                    catch (RuleValidationException ex)
-                    {
-                        errors.Add(new ValidationError(
-                            ex.Message, ValidationErrorType.MissingDependency, rule.Id, rule.Description));
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// DFS-based cycle detection for dependency chains.
-        /// </summary>
-        private static void ValidateDependencyChain(Rule rule, Dictionary<Guid, Rule> lookup, HashSet<Guid> visited, HashSet<Guid> recursionStack)
-        {
-            // Check for cycle first
-            if (recursionStack.Contains(rule.Id))
-            {
-                throw new CircularReferenceException(rule.Id, $"Dependency chain on rule '{rule.Description}'");
-            }
-
-            // Already fully processed
-            if (!visited.Add(rule.Id))
-                return;
-
-            recursionStack.Add(rule.Id);
-
-            if (rule.DependsOnRuleId.HasValue)
-            {
-                var depId = rule.DependsOnRuleId.Value;
-                if (!lookup.ContainsKey(depId))
-                {
-                    throw new RuleValidationException(
-                        $"Rule '{rule.Description}' (Id: {rule.Id}) depends on rule {depId} which does not exist or is inactive.");
-                }
-
-                var depRule = lookup[depId];
-                ValidateDependencyChain(depRule, lookup, visited, recursionStack);
-            }
-
-            recursionStack.Remove(rule.Id);
-        }
-
         private static IEnumerable<Rule> AllRules(Rule[] rules) =>
             rules.SelectMany(r => AllRules(r.ChildList.Items).Prepend(r));
+
+        // The rules inside one that is switched off do not run either.
+        private static IEnumerable<Rule> ActiveRules(Rule[] rules) =>
+            rules.Where(r => r.IsActive).SelectMany(r => ActiveRules(r.ChildList.Items).Prepend(r));
 
         // ==================== COMPILATION ====================
 
@@ -438,8 +379,8 @@ namespace RoslynRules.Models
         // ==================== RUNNING ONE RULE ====================
 
         /// <summary>
-        /// Runs one rule and its child rules. No other rules run, except the rule it depends on, which runs
-        /// first; if that does not succeed, the requested rule is skipped as in a full run.
+        /// Runs one rule and its child rules. No other rules run, except those they depend on, which run
+        /// first; if one does not succeed, the requested rule is skipped as in a full run.
         /// Child rules can be run too, without checking their parent.
         /// </summary>
         /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
@@ -658,9 +599,9 @@ namespace RoslynRules.Models
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var waiting = remaining.Select(r => r.Id).ToHashSet();
+                var waiting = remaining.ToHashSet();
                 var chunk = remaining
-                    .Where(r => r.DependsOnRuleId is not { } id || !waiting.Contains(id))
+                    .Where(r => !r.RunAfter.Any(waiting.Contains))
                     .Take(bufferSize)
                     .ToArray();
 

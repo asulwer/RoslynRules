@@ -22,8 +22,7 @@ namespace RoslynRules.Exceptions
     }
 
     /// <summary>
-    /// Thrown when a circular reference is detected in the child rule tree.
-    /// A rule cannot reference itself or an ancestor as a child.
+    /// Thrown when a rule is added below itself, or when rules depend on each other in a circle.
     /// </summary>
     public class CircularReferenceException : RuleValidationException
     {
@@ -36,6 +35,16 @@ namespace RoslynRules.Exceptions
             RuleId = ruleId;
             RuleDescription = description;
         }
+
+        private CircularReferenceException(string message, Guid ruleId, string description) : base(message)
+        {
+            RuleId = ruleId;
+            RuleDescription = description;
+        }
+
+        internal static CircularReferenceException InDependencies(Guid ruleId, string description) => new(
+            $"Circular dependency detected at rule '{description}' (Id: {ruleId}). It depends, directly or through other rules, on a rule that has to wait for it.",
+            ruleId, description);
     }
 
     /// <summary>

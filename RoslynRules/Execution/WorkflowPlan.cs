@@ -90,7 +90,6 @@ namespace RoslynRules.Execution
                 var children = rules[i].ChildList.Items;
                 rule.HasAnyChildren = children.Length > 0;
                 rule.Children = AddAll(children, rule);
-                rule.UsesDependencies = rule.DependsOnRuleId.HasValue || rule.Children.Any(c => c.UsesDependencies);
                 if (rule.IsActive)
                     active.Add(rule);
             }
@@ -99,48 +98,101 @@ namespace RoslynRules.Execution
 
         // ==================== ORDER ====================
 
-        private void WorkOutOrder()
+        /// <summary>
+        /// Checks that there is an order in which every rule runs after the rule it depends on.
+        /// </summary>
+        /// <exception cref="CircularReferenceException">Thrown when there is not.</exception>
+        public static void CheckOrder(Rule[] rules)
         {
-            // Higher priority first, then the order the rules were added in.
-            Ordered = GraphAlgorithms.TopologicalSort(Rules, r => r.Id, r => r.DependsOnRuleId,
-                Comparer<CompiledRule>.Create((a, b) =>
-                {
-                    var byPriority = b.Priority.CompareTo(a.Priority);
-                    return byPriority != 0 ? byPriority : a.Index.CompareTo(b.Index);
-                })).ToArray();
+            var plan = new WorkflowPlan(rules, 0, new CompileSettings());
+            plan.WorkOutOrder();
 
-            // A rule runs one step after the rule it depends on. A dependency that is missing or switched
-            // off does not count; validation reports those.
-            var stepOf = new Dictionary<Guid, int>(Ordered.Length);
-            foreach (var rule in Ordered)
-                stepOf[rule.Id] = rule.DependsOnRuleId is { } id && stepOf.TryGetValue(id, out var step) ? step + 1 : 0;
-            Steps = Ordered.GroupBy(r => stepOf[r.Id]).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
-
-            foreach (var rule in _byId.Values)
+            foreach (var rule in plan._byId.Values)
             {
-                if (rule.IsActive && rule.DependsOnRuleId.HasValue)
-                    rule.RunFirst = FindRulesToRunFirst(rule);
+                // Has no effect, because a rule only succeeds after the rules inside it.
+                if (rule.IsActive && rule.DependsOnRuleId is { } id && plan._byId.TryGetValue(id, out var dependency) && dependency.Contains(rule))
+                    throw CircularReferenceException.InDependencies(rule.Id, rule.Source.Description);
             }
         }
 
-        private CompiledRule[] FindRulesToRunFirst(CompiledRule rule)
+        private void WorkOutOrder()
         {
-            var found = new List<CompiledRule>();
-            var current = rule;
-            while (current.DependsOnRuleId is { } id && _byId.TryGetValue(id, out var dependency) && dependency.IsActive)
+            foreach (var rule in _byId.Values)
             {
-                if (ReferenceEquals(dependency, rule) || found.Contains(dependency))
-                    throw new CircularReferenceException(rule.Id, $"Dependency chain on rule '{rule.Source.Description}'");
-
-                // A parent runs its own children, so running one of them for the other would run it twice.
-                if (dependency.Contains(rule) || rule.Contains(dependency))
-                    break;
-
-                found.Add(dependency);
-                current = dependency;
+                if (rule.IsActive && rule.DependsOnRuleId is { } id && _byId.TryGetValue(id, out var dependency) && dependency.IsActive)
+                    Connect(rule, dependency);
             }
-            found.Reverse();
-            return found.ToArray();
+
+            // Higher priority first, then the order the rules were added in. Child rules have no priority.
+            Ordered = Sort(Rules, Comparer<CompiledRule>.Create((a, b) =>
+            {
+                var byPriority = b.Priority.CompareTo(a.Priority);
+                return byPriority != 0 ? byPriority : a.Index.CompareTo(b.Index);
+            }));
+
+            var position = 0;
+            foreach (var rule in Ordered)
+                OrderChildren(rule, ref position);
+
+            // A rule runs one step after the last of those it has to wait for.
+            var steps = new Dictionary<CompiledRule, int>(Ordered.Length);
+            foreach (var rule in Ordered)
+                steps[rule] = rule.RunAfter.Count == 0 ? 0 : rule.RunAfter.Max(r => steps[r]) + 1;
+            Steps = Ordered.GroupBy(r => steps[r]).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
+        }
+
+        /// <summary>
+        /// Makes a rule wait for another one. They can be inside different parents, so what gets ordered are
+        /// the two rules with the same parent that they are in.
+        /// </summary>
+        private static void Connect(CompiledRule rule, CompiledRule dependency)
+        {
+            if (ReferenceEquals(rule, dependency))
+                throw CircularReferenceException.InDependencies(rule.Id, rule.Source.Description);
+
+            // One of them is inside the other, which decides the order already.
+            if (rule.Contains(dependency) || dependency.Contains(rule))
+                return;
+
+            rule.Dependency = dependency;
+            var last = rule;
+            for (var outer = rule; outer is not null; outer = outer.Parent)
+            {
+                outer.UsesDependencies = true;
+                if (outer.Contains(dependency))
+                    continue;
+
+                last = outer;
+                if (!outer.OutsideDependencies.Contains(dependency))
+                    outer.OutsideDependencies.Add(dependency);
+            }
+
+            var first = dependency;
+            while (!ReferenceEquals(first.Parent, last.Parent))
+                first = first.Parent!;
+            if (!last.RunAfter.Contains(first))
+                last.RunAfter.Add(first);
+        }
+
+        private static void OrderChildren(CompiledRule rule, ref int position)
+        {
+            rule.Position = position++;
+            if (rule.Children.Any(c => c.RunAfter.Count > 0))
+                rule.Children = Sort(rule.Children, Comparer<CompiledRule>.Create((a, b) => a.Index.CompareTo(b.Index)));
+            foreach (var child in rule.Children)
+                OrderChildren(child, ref position);
+        }
+
+        private static CompiledRule[] Sort(CompiledRule[] rules, IComparer<CompiledRule> comparer)
+        {
+            try
+            {
+                return GraphAlgorithms.TopologicalSort(rules, r => r.Id, r => r.RunAfter.ConvertAll(d => d.Id), comparer).ToArray();
+            }
+            catch (CircularReferenceException ex)
+            {
+                throw CircularReferenceException.InDependencies(ex.RuleId, rules.First(r => r.Id == ex.RuleId).Source.Description);
+            }
         }
 
         // ==================== CODE ====================
@@ -163,6 +215,7 @@ namespace RoslynRules.Execution
 
             // Cached results stay valid only while the rule and its children do the same as before.
             rule.IsUnchanged = reused && ReferenceEquals(rule.Source, previous!.Source) &&
+                rule.DependsOnRuleId == previous.DependsOnRuleId &&
                 rule.Children.Length == previous.Children.Length &&
                 rule.Children.Zip(previous.Children).All(c => c.First.IsUnchanged && c.First.Id == c.Second.Id);
             if (rule.CacheDuration.HasValue)

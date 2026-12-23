@@ -48,7 +48,7 @@ public record ValidationError(string Message, ValidationErrorType ErrorType, Gui
 |------|------|
 | `NoActiveRules` | Workflow has no active rules |
 | `EmptyRule` | Rule has no Expression, Action, or active children |
-| `CircularReference` | Circular dependency detected |
+| `CircularReference` | Rules wait for each other, or a rule depends on its parent |
 | `SyntaxError` | Invalid C# syntax |
 | `DuplicateRuleId` | Duplicate rule IDs |
 | `MissingDependency` | `DependsOnRuleId` points to non-existent rule |

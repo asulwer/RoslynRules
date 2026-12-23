@@ -28,13 +28,24 @@ namespace RoslynRules.Execution
             Func<T, Guid> getId,
             Func<T, Guid?> getDependencyId,
             IComparer<T> priorityComparer)
+            => TopologicalSort(nodes, getId,
+                n => getDependencyId(n) is { } id ? new[] { id } : Array.Empty<Guid>(), priorityComparer);
+
+        /// <summary>
+        /// The same for nodes that can have several dependencies.
+        /// </summary>
+        internal static List<T> TopologicalSort<T>(
+            IEnumerable<T> nodes,
+            Func<T, Guid> getId,
+            Func<T, IReadOnlyCollection<Guid>> getDependencyIds,
+            IComparer<T> priorityComparer)
         {
             var nodeList = nodes.ToList();
             if (nodeList.Count == 0)
                 return nodeList;
 
             // Fast path: no dependencies at all — sort by priority descending
-            if (!nodeList.Any(n => getDependencyId(n).HasValue))
+            if (nodeList.All(n => getDependencyIds(n).Count == 0))
             {
                 return nodeList.OrderBy(n => n, priorityComparer).ToList();
             }
@@ -56,14 +67,16 @@ namespace RoslynRules.Execution
 
             foreach (var node in nodeList)
             {
-                var depId = getDependencyId(node);
                 // A dependency on a node outside this set (inactive/missing) is treated as
                 // "no dependency": the node runs as independent. Callers validate dangling
                 // dependencies separately; all execution paths tolerate them uniformly.
-                if (depId.HasValue && adjacency.ContainsKey(depId.Value))
+                foreach (var dependencyId in getDependencyIds(node))
                 {
-                    adjacency[depId.Value].Add(getId(node));
-                    inDegree[getId(node)]++;
+                    if (adjacency.TryGetValue(dependencyId, out var dependents))
+                    {
+                        dependents.Add(getId(node));
+                        inDegree[getId(node)]++;
+                    }
                 }
             }
 

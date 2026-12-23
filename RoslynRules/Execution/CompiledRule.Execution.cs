@@ -112,18 +112,18 @@ namespace RoslynRules.Execution
             => new(success, Id, Source.GetLocalizedDescription(), true, value, exception, childResults, skippedBy);
 
         /// <summary>
-        /// Skips this rule when the rule it depends on ran in the same context and did not succeed.
+        /// Skips this rule when the rule it depends on did not succeed. That includes a child rule that did
+        /// not run, because a rule before it with the same parent failed.
         /// The rule is not evaluated, so no lifecycle events fire and no metrics are recorded. The
         /// skipped result is stored in the context, which skips this rule's own dependents in turn.
         /// </summary>
         private bool TrySkipForFailedDependency(RuleContext? context, out RuleResult skipped)
         {
             skipped = default;
-            if (context is null || DependsOnRuleId is not { } dependencyId ||
-                context.GetResult(dependencyId) is not { Success: false })
+            if (context is null || Dependency is null || context.GetResult(Dependency.Id) is { Success: true })
                 return false;
 
-            skipped = Result(false, skippedBy: dependencyId);
+            skipped = Result(false, skippedBy: Dependency.Id);
             Source.Logger?.LogRuleSkippedByDependency(skipped);
             context.StoreResult(Id, skipped);
             return true;
@@ -142,7 +142,7 @@ namespace RoslynRules.Execution
         {
             CheckCanRun(parameter);
 
-            if (TryGetCached(parameter, invocation, out var cacheKey, out var cached))
+            if (TryGetCached(context, parameter, invocation, out var cacheKey, out var cached))
                 return cached;
 
             var start = Stopwatch.GetTimestamp();
@@ -220,16 +220,36 @@ namespace RoslynRules.Execution
         /// Looks for a cached result. The key is null when this rule or value is not cached. It is made before
         /// the rule runs, because the action may change the value.
         /// </summary>
-        private bool TryGetCached(RuleParameter parameter, RuleInvocation? invocation, out string? key, out RuleResult result)
+        private bool TryGetCached(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, out string? key, out RuleResult result)
         {
             result = default;
             key = Cache is null ? null : CacheKeyBuilder.Build(parameter);
-            if (key is null || !Cache!.TryGet(key, out result))
+            if (key is null)
                 return false;
+
+            // The result can depend on whether a child rule was skipped.
+            foreach (var dependency in OutsideDependencies)
+                key += context?.GetResult(dependency.Id) is { Success: true } ? '1' : '0';
+
+            if (!Cache!.TryGet(key, out result))
+                return false;
+
+            // Other rules can depend on the child rules, which do not run now.
+            if (context is not null)
+                StoreResults(context, result.ChildResults);
 
             if (invocation is not null)
                 invocation.Outcome = RuleOutcome.Cached;
             return true;
+        }
+
+        private static void StoreResults(RuleContext context, IReadOnlyList<RuleResult> results)
+        {
+            foreach (var result in results)
+            {
+                context.StoreResult(result.RuleId, result);
+                StoreResults(context, result.ChildResults);
+            }
         }
 
         /// <summary>
@@ -404,7 +424,7 @@ namespace RoslynRules.Execution
         {
             CheckCanRun(parameter);
 
-            if (TryGetCached(parameter, invocation, out var cacheKey, out var cached))
+            if (TryGetCached(context, parameter, invocation, out var cacheKey, out var cached))
                 return cached;
 
             var start = Stopwatch.GetTimestamp();
