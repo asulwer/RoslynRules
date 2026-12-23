@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.23-2] - 2026-12-23
+
 ### Breaking Changes
 
 - **Rules only run inside a workflow.** `Rule` no longer has `Compile`, `BindCompiled`, `Execute`, `ExecuteAsync`, `ExecuteWithContext` and `ExecuteWithContextAsync`. `RuleBatch` and `CompiledWorkflow` are removed; use `Workflow`, which `WorkflowReloader.Current` and `SnapshotManager.RestoreAndCompile` now return. `RuleTemplate.Instantiate` only takes the placeholder values. See [Migration](docs/migration.md)
