@@ -141,6 +141,27 @@ namespace RoslynRules.Tests.Execution
         }
 
         [Fact]
+        public void Execute_AverageExecutionTime_MatchesWallClock()
+        {
+            // Stopwatch and TimeSpan ticks only coincide where Stopwatch.Frequency is 10 MHz (Windows).
+            // On Linux (1 GHz) mixing them up inflates the average 100x, which this bound catches.
+            var rule = new Rule
+            {
+                Expression = "new System.Func<bool>(() => { System.Threading.Thread.Sleep(20); return x > 0; })()",
+                IsActive = true
+            };
+            var parameters = new RuleParameter("x", typeof(int), 1);
+            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), parameters);
+
+            var wallClock = System.Diagnostics.Stopwatch.StartNew();
+            rule.Execute(parameters);
+            wallClock.Stop();
+
+            rule.Metrics.AverageExecutionTimeMs.Should()
+                .BeGreaterThan(10).And.BeLessThanOrEqualTo(wallClock.Elapsed.TotalMilliseconds);
+        }
+
+        [Fact]
         public void ClearCache_ResetsMetrics()
         {
             var rule = new Rule

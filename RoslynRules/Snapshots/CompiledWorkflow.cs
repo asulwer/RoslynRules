@@ -22,8 +22,9 @@ public sealed class CompiledWorkflow
     /// </summary>
     internal CompiledWorkflow(Workflow workflow)
     {
-        if (!workflow.Rules.All(r => IsCompiled(r)))
-            throw new InvalidOperationException("All rules must be compiled before creating a CompiledWorkflow.");
+        // Inactive rules are never compiled or executed, so they don't need a compiled delegate.
+        if (!workflow.Rules.Where(r => r.IsActive).All(IsCompiled))
+            throw new InvalidOperationException("All active rules must be compiled before creating a CompiledWorkflow.");
 
         _workflow = workflow;
     }

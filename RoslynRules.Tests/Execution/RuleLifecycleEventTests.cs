@@ -148,17 +148,40 @@ namespace RoslynRules.Tests.Execution
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
             rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            bool executedFired = false;
-            rule.OnRuleExecuted += (sender, args) =>
+            RuleExecutedEventArgs? captured = null;
+            rule.OnRuleExecuted += (sender, args) => captured = args;
+
+            var result = rule.Execute(_parameters);
+
+            captured.Should().NotBeNull();
+            captured!.Exception.Should().BeOfType<DivideByZeroException>();
+            captured.Result.Success.Should().BeFalse();
+            captured.Result.Exception.Should().BeSameAs(captured.Exception);
+            result.Success.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_OnRuleExecuted_CapturesException()
+        {
+            var rule = new Rule
             {
-                executedFired = true;
-                // OnRuleExecuted fires for successful completion; exceptions bypass it
+                Description = "Error rule",
+                Expression = "1 / (customer.Age - 30) == 1",
+                IsActive = true
             };
 
-            rule.Execute(_parameters);
+            var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
+            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            // Exception causes OnRuleExecuted to NOT fire (exception propagates to caller)
-            executedFired.Should().BeFalse();
+            RuleExecutedEventArgs? captured = null;
+            rule.OnRuleExecuted += (sender, args) => captured = args;
+
+            var result = await rule.ExecuteAsync(_parameters);
+
+            captured.Should().NotBeNull();
+            captured!.Exception.Should().BeOfType<DivideByZeroException>();
+            captured.Result.Success.Should().BeFalse();
+            result.Success.Should().BeFalse();
         }
 
         [Fact]

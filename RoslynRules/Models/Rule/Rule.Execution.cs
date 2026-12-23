@@ -55,7 +55,7 @@ namespace RoslynRules.Models
 
             // Record metrics
             var failed = exception != null || !result.Success;
-            _metrics.Record(sw.ElapsedTicks, failed);
+            _metrics.Record(sw.Elapsed.Ticks, failed);
 
             LogExecuted(new RuleExecutedEvent
             {
@@ -76,6 +76,8 @@ namespace RoslynRules.Models
         /// <summary>
         /// Core execution logic without logging overhead.
         /// Enforces per-rule timeout if configured.
+        /// Fires OnRuleExecuting and OnRuleExecuted lifecycle events, including when evaluation throws.
+        /// Exceptions propagate naturally — caught by ExecuteWithContext for logging.
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
         /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
@@ -87,26 +89,104 @@ namespace RoslynRules.Models
             if (_compiledExpression == null && _compiledAction == null && !ChildRules.Any())
                 throw new NotCompiledException(Id);
 
-            // If timeout is configured, wrap execution in a timeout.
-            // NOTE: This blocks a thread-pool thread. For production use with timeouts,
-            // prefer ExecuteAsync() which uses cooperative cancellation without blocking.
-            if (Timeout.HasValue)
+            // Validate execute-time parameter matches compile-time schema.
+            ValidateExecutionParameters(parameter);
+
+            // Check cache first
+            if (CacheDuration.HasValue)
             {
-                using var cts = new CancellationTokenSource();
-                var workTask = Task.Run(() => ExecuteCoreInternal(context, parameter, cts.Token), cts.Token);
-                var timeoutTask = Task.Delay(Timeout.Value, cts.Token);
-                var completed = Task.WhenAny(workTask, timeoutTask).GetAwaiter().GetResult();
-
-                if (completed == timeoutTask)
-                {
-                    cts.Cancel(); // Signal cancellation to the work task
-                    throw new RuleTimeoutException(Id, Timeout.Value);
-                }
-
-                return workTask.GetAwaiter().GetResult();
+                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
+                if (_resultCache.TryGet(cacheKey, out var cachedResult))
+                    return cachedResult;
             }
 
-            return ExecuteCoreInternal(context, parameter);
+            var sw = Stopwatch.StartNew();
+
+            // Fire OnRuleExecuting event
+            var executingArgs = new RuleExecutingEventArgs(this, parameter);
+            OnRuleExecuting?.Invoke(this, executingArgs);
+            if (executingArgs.Cancel)
+                return CompleteCancelled(executingArgs, sw);
+
+            RuleResult result;
+            try
+            {
+                result = Timeout.HasValue
+                    ? ExecuteWithTimeout(context, parameter, Timeout.Value)
+                    : ExecuteCoreInternal(context, parameter);
+            }
+            catch (Exception ex)
+            {
+                RaiseExecutedWithException(ex, sw);
+                throw;
+            }
+
+            CompleteEvaluated(result, parameter, sw);
+            return result;
+        }
+
+        /// <summary>
+        /// Runs the rule on a worker thread and abandons it if the timeout elapses first.
+        /// NOTE: This blocks a thread-pool thread. For production use with timeouts,
+        /// prefer ExecuteAsync() which uses cooperative cancellation without blocking.
+        /// </summary>
+        private RuleResult ExecuteWithTimeout(RuleContext? context, RuleParameter parameter, TimeSpan timeout)
+        {
+            using var cts = new CancellationTokenSource();
+            var workTask = Task.Run(() => ExecuteCoreInternal(context, parameter, cts.Token), cts.Token);
+            var timeoutTask = Task.Delay(timeout, cts.Token);
+            var completed = Task.WhenAny(workTask, timeoutTask).GetAwaiter().GetResult();
+
+            if (completed == timeoutTask)
+            {
+                cts.Cancel(); // Signal cancellation to the work task
+                throw new RuleTimeoutException(Id, timeout);
+            }
+
+            return workTask.GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Completes a rule skipped via <see cref="RuleExecutingEventArgs.Cancel"/>. The result is
+        /// deliberately not cached: nothing was evaluated, so a later run must evaluate the rule.
+        /// </summary>
+        private RuleResult CompleteCancelled(RuleExecutingEventArgs executingArgs, Stopwatch sw)
+        {
+            var result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, Value: null,
+                ChildResults: new List<RuleResult>(),
+                Exception: executingArgs.CancelReason != null
+                    ? new OperationCanceledException(executingArgs.CancelReason)
+                    : null);
+
+            sw.Stop();
+            OnRuleExecuted?.Invoke(this, new RuleExecutedEventArgs(this, result, sw.Elapsed));
+            return result;
+        }
+
+        /// <summary>
+        /// Fires OnRuleExecuted for an evaluated rule and caches the result if caching is enabled.
+        /// </summary>
+        private void CompleteEvaluated(RuleResult result, RuleParameter parameter, Stopwatch sw)
+        {
+            sw.Stop();
+            OnRuleExecuted?.Invoke(this, new RuleExecutedEventArgs(this, result, sw.Elapsed));
+
+            if (CacheDuration.HasValue)
+            {
+                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
+                _resultCache.Set(cacheKey, result, CacheDuration.Value);
+            }
+        }
+
+        /// <summary>
+        /// Fires OnRuleExecuted for a rule whose evaluation threw, so every OnRuleExecuting
+        /// is paired with an OnRuleExecuted.
+        /// </summary>
+        private void RaiseExecutedWithException(Exception exception, Stopwatch sw)
+        {
+            sw.Stop();
+            var result = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, Exception: exception);
+            OnRuleExecuted?.Invoke(this, new RuleExecutedEventArgs(this, result, sw.Elapsed, exception));
         }
 
         /// <summary>
@@ -144,45 +224,11 @@ namespace RoslynRules.Models
         }
 
         /// <summary>
-        /// Core execution logic without timeout or logging.
-        /// Fires OnRuleExecuting and OnRuleExecuted lifecycle events.
-        /// Exceptions propagate naturally — caught by ExecuteWithContext for logging.
+        /// Evaluates children, Expression and Action. Events, caching and timeout are handled by
+        /// ExecuteCore, so a worker abandoned after a timeout cannot raise this rule's events or cache its result.
         /// </summary>
         private RuleResult ExecuteCoreInternal(RuleContext? context, RuleParameter parameter, CancellationToken cancellationToken = default)
         {
-            if (!IsActive)
-                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive);
-
-            if (_compiledExpression == null && _compiledAction == null && !ChildRules.Any())
-                throw new NotCompiledException(Id);
-
-            // Validate execute-time parameter matches compile-time schema.
-            ValidateExecutionParameters(parameter);
-
-            // Check cache first
-            if (CacheDuration.HasValue)
-            {
-                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
-                if (_resultCache.TryGet(cacheKey, out var cachedResult))
-                    return cachedResult;
-            }
-
-            var sw = Stopwatch.StartNew();
-            RuleResult result;
-
-            // Fire OnRuleExecuting event
-            var executingArgs = new RuleExecutingEventArgs(this, parameter);
-            OnRuleExecuting?.Invoke(this, executingArgs);
-            if (executingArgs.Cancel)
-            {
-                result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, Value: null,
-                    ChildResults: new List<RuleResult>(),
-                    Exception: executingArgs.CancelReason != null
-                        ? new OperationCanceledException(executingArgs.CancelReason)
-                        : null);
-                goto Completed;
-            }
-
             // A rule takes exactly one parameter; pass its value straight to the delegate.
             // Only materialized when there is a delegate to invoke — a parent rule with only
             // child rules has no compiled delegate.
@@ -198,10 +244,7 @@ namespace RoslynRules.Models
                 var childResult = child.ExecuteWithContext(context, parameter);
                 childResults.Add(childResult);
                 if (!childResult.Success)
-                {
-                    result = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
-                    goto Completed;
-                }
+                    return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -211,10 +254,7 @@ namespace RoslynRules.Models
             {
                 var exprResult = _compiledExpression.Invoke(paramValue);
                 if (!(bool)exprResult!)
-                {
-                    result = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
-                    goto Completed;
-                }
+                    return new RuleResult(false, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -223,27 +263,10 @@ namespace RoslynRules.Models
             if (_compiledAction != null)
             {
                 var actionResult = _compiledAction.Invoke(paramValue);
-                result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, actionResult, ChildResults: childResults);
-                goto Completed;
+                return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, actionResult, ChildResults: childResults);
             }
 
-            result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
-
-        Completed:
-            sw.Stop();
-
-            // Fire OnRuleExecuted event
-            var executedArgs = new RuleExecutedEventArgs(this, result, sw.Elapsed);
-            OnRuleExecuted?.Invoke(this, executedArgs);
-
-            // Store result in cache
-            if (CacheDuration.HasValue)
-            {
-                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
-                _resultCache.Set(cacheKey, result, CacheDuration.Value);
-            }
-
-            return result;
+            return new RuleResult(true, Id, GetLocalizedDescription(), IsActive, ChildResults: childResults);
         }
 
         // ==================== ASYNC EXECUTION ====================
@@ -290,7 +313,7 @@ namespace RoslynRules.Models
 
             // Record metrics
             var failed = exception != null || !result.Success;
-            _metrics.Record(sw.ElapsedTicks, failed);
+            _metrics.Record(sw.Elapsed.Ticks, failed);
 
             LogExecuted(new RuleExecutedEvent
             {
@@ -311,7 +334,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Core async execution logic without logging overhead.
         /// Enforces per-rule timeout if configured.
-        /// Fires OnRuleExecuting and OnRuleExecuted lifecycle events.
+        /// Fires OnRuleExecuting and OnRuleExecuted lifecycle events, including when evaluation throws.
         /// Exceptions propagate naturally — caught by ExecuteWithContextAsync for logging.
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
@@ -333,47 +356,38 @@ namespace RoslynRules.Models
             }
 
             var sw = Stopwatch.StartNew();
-            RuleResult result;
 
             // Fire OnRuleExecuting event
             var executingArgs = new RuleExecutingEventArgs(this, parameter);
             OnRuleExecuting?.Invoke(this, executingArgs);
             if (executingArgs.Cancel)
-            {
-                result = new RuleResult(true, Id, GetLocalizedDescription(), IsActive, Value: null,
-                    ChildResults: new List<RuleResult>(),
-                    Exception: executingArgs.CancelReason != null
-                        ? new OperationCanceledException(executingArgs.CancelReason)
-                        : null);
-            }
-            else if (Timeout.HasValue)
-            {
-                // If timeout is configured, wrap execution in a timed task
-                using var cts = new CancellationTokenSource((int)Timeout.Value.TotalMilliseconds);
-                var task = ExecuteCoreAsyncInternal(context, parameter, cts.Token);
-                var completed = await Task.WhenAny(task, Task.Delay(Timeout.Value, cts.Token));
-                if (completed != task)
-                    throw new RuleTimeoutException(Id, Timeout.Value);
-                result = await task;
-            }
-            else
-            {
-                result = await ExecuteCoreAsyncInternal(context, parameter, CancellationToken.None);
-            }
+                return CompleteCancelled(executingArgs, sw);
 
-            sw.Stop();
-
-            // Fire OnRuleExecuted event
-            var executedArgs = new RuleExecutedEventArgs(this, result, sw.Elapsed);
-            OnRuleExecuted?.Invoke(this, executedArgs);
-
-            // Store result in cache
-            if (CacheDuration.HasValue)
+            RuleResult result;
+            try
             {
-                var cacheKey = Execution.CacheKeyBuilder.Build(Id, parameter);
-                _resultCache.Set(cacheKey, result, CacheDuration.Value);
+                if (Timeout.HasValue)
+                {
+                    // If timeout is configured, wrap execution in a timed task
+                    using var cts = new CancellationTokenSource((int)Timeout.Value.TotalMilliseconds);
+                    var task = ExecuteCoreAsyncInternal(context, parameter, cts.Token);
+                    var completed = await Task.WhenAny(task, Task.Delay(Timeout.Value, cts.Token));
+                    if (completed != task)
+                        throw new RuleTimeoutException(Id, Timeout.Value);
+                    result = await task;
+                }
+                else
+                {
+                    result = await ExecuteCoreAsyncInternal(context, parameter, CancellationToken.None);
+                }
+            }
+            catch (Exception ex)
+            {
+                RaiseExecutedWithException(ex, sw);
+                throw;
             }
 
+            CompleteEvaluated(result, parameter, sw);
             return result;
         }
 

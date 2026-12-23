@@ -278,6 +278,25 @@ public class SnapshotTests
     }
 
     [Fact]
+    public void CompiledWorkflow_Compile_WithInactiveRule_SkipsIt()
+    {
+        var workflow = new Workflow
+        {
+            Rules =
+            {
+                new Rule { Description = "On", Expression = "x > 0" },
+                new Rule { Description = "Off", Expression = "x > 1", IsActive = false }
+            }
+        };
+
+        var compiled = CompiledWorkflow.Compile(workflow, new RuleParameter("x", typeof(int)));
+
+        compiled.Execute(new RuleParameter("x", typeof(int), 1))
+            .Should().ContainSingle().Which.RuleDescription.Should().Be("On");
+        compiled.ToSnapshot().Rules.Should().HaveCount(2, "inactive rules are still part of the definition");
+    }
+
+    [Fact]
     public void SnapshotManager_RestoreWorkflow_FromSnapshot()
     {
         var original = new Workflow

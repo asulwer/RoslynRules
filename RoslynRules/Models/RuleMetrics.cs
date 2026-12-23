@@ -60,14 +60,14 @@ namespace RoslynRules.Models
             : null;
 
         /// <summary>
-        /// Internal: total elapsed ticks for snapshot construction.
+        /// Internal: total elapsed <see cref="TimeSpan"/> ticks (100 ns) for snapshot construction.
         /// </summary>
         public long TotalTicks => _totalTicks;
 
         /// <summary>
         /// Records a single evaluation result. Thread-safe.
         /// </summary>
-        /// <param name="elapsedTicks">Execution duration in Stopwatch ticks.</param>
+        /// <param name="elapsedTicks">Execution duration in <see cref="TimeSpan"/> ticks (100 ns), not Stopwatch ticks.</param>
         /// <param name="failed">True if the evaluation failed.</param>
         public void Record(long elapsedTicks, bool failed)
         {
