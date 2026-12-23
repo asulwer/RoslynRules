@@ -39,7 +39,8 @@ var rule = new Rule
 
 Some values can't be compared reliably. The rule then runs every time, as if caching were off:
 
-- Queries and other sequences that are not a collection yet, such as the result of `Where(...)`. Call `ToList()` first
+- Queries and other sequences that are not a collection yet, such as the result of `Where(...)` or `GroupBy(...)`. Call `ToList()` first
+- Less common collections, such as `NameValueCollection` and `ReadOnlyDictionary`
 - Objects that hold framework classes such as streams, database connections or `Lazy<T>`, or that have event handlers attached. This includes Entity Framework's lazy-loading proxies
 - Under Native AOT, your own classes and structs
 

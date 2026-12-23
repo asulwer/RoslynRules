@@ -32,14 +32,7 @@ namespace RoslynRules.Abstractions
         /// <param name="parameter">Input parameter definition (name + type). A rule takes exactly one parameter; wrap multiple values in a struct/class.</param>
         /// <param name="additionalNamespaces">Optional extra namespaces for compilation.</param>
         /// <param name="referenceProvider">Optional custom assembly reference provider.</param>
-        /// <param name="ruleProvider">Optional build-time code to use instead of compiling.</param>
-        /// <param name="compiler">Optional compiler to share with other workflows.</param>
-        void Compile(
-            RuleParameter parameter,
-            string[]? additionalNamespaces = null,
-            Compiler.AssemblyReferenceProvider? referenceProvider = null,
-            Aot.ICompiledRuleProvider? ruleProvider = null,
-            Compiler.ExpressionCompiler? compiler = null);
+        void Compile(RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null);
 
         /// <summary>
         /// Runs one rule, after the rule it depends on.
@@ -47,7 +40,9 @@ namespace RoslynRules.Abstractions
         /// <param name="ruleId">Id of the rule to run.</param>
         /// <param name="parameter">Runtime parameter value (name + value).</param>
         /// <returns>The result of that rule. Success and IsActive are both false when it is switched off.</returns>
-        RuleResult Execute(Guid ruleId, RuleParameter parameter);
+        /// <exception cref="NotSupportedException">Thrown by engines that cannot run one rule.</exception>
+        RuleResult Execute(Guid ruleId, RuleParameter parameter)
+            => throw new NotSupportedException($"{GetType().Name} cannot run a single rule.");
 
         /// <summary>
         /// Runs one rule asynchronously, after the rule it depends on.
@@ -56,7 +51,9 @@ namespace RoslynRules.Abstractions
         /// <param name="parameter">Runtime parameter value.</param>
         /// <param name="cancellationToken">Optional cancellation token.</param>
         /// <returns>The result of that rule. Success and IsActive are both false when it is switched off.</returns>
-        Task<RuleResult> ExecuteAsync(Guid ruleId, RuleParameter parameter, CancellationToken cancellationToken = default);
+        /// <exception cref="NotSupportedException">Thrown by engines that cannot run one rule.</exception>
+        Task<RuleResult> ExecuteAsync(Guid ruleId, RuleParameter parameter, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException($"{GetType().Name} cannot run a single rule.");
 
         /// <summary>
         /// Executes all rules sequentially against the provided input value.

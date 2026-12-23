@@ -2,7 +2,10 @@ using FluentAssertions;
 using RoslynRules.Execution;
 using RoslynRules.Models;
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -278,6 +281,27 @@ namespace RoslynRules.Tests.Execution
         }
 
         [Fact]
+        public void CommonCollections_HaveAKey()
+        {
+            var numbers = new[] { 1, 2 };
+            foreach (var create in new Func<object>[]
+            {
+                () => numbers.ToHashSet(), () => new Queue<int>(numbers), () => new SortedSet<int>(numbers), () => numbers.ToFrozenSet(),
+                () => numbers.ToImmutableArray(), () => numbers.ToImmutableList(), () => new ArraySegment<int>(numbers, 1, 1),
+                () => numbers.ToFrozenDictionary(n => "k" + n), () => numbers.ToImmutableDictionary(n => n), () => new ConcurrentDictionary<int, int> { [1] = 2 },
+                () => new System.Collections.ObjectModel.ObservableCollection<int>(numbers)
+            })
+            {
+                Key(create()).Should().NotBeNull(create().GetType().Name).And.Be(Key(create()));
+            }
+            dynamic expando = new System.Dynamic.ExpandoObject();
+            expando.Name = "a";
+            string? before = Key((object)expando);
+            expando.Name = "b";
+            before.Should().NotBeNull().And.NotBe(Key((object)expando));
+        }
+
+        [Fact]
         public void ObjectsThatReferToEachOther_HaveAKey()
         {
             Node Ring(int value) { var a = new Node { Value = 1 }; a.Next = new Node { Value = value, Next = a }; return a; }
@@ -312,6 +336,9 @@ namespace RoslynRules.Tests.Execution
             queries.Should().Be(0, "building a key must not run a query");
             Key(notifying).Should().BeNull("a handler can depend on anything");
             Key(new MemoryStream()).Should().BeNull();
+            Key(new System.Collections.Specialized.NameValueCollection { ["a"] = "1" }).Should().BeNull("its items are only the names");
+            Key(new[] { 1, 2 }.GroupBy(x => x % 2).First()).Should().BeNull("its items leave out what they are grouped by");
+            Key(new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(new Dictionary<string, int>())).Should().BeNull();
             Key(new object[] { 1, new StringBuilder("a") }).Should().BeNull("one unknown part is enough");
             Key(deep).Should().BeNull();
         }

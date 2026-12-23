@@ -84,16 +84,19 @@ namespace RoslynRules.Execution
             {
                 foreach (var dependency in rule.OutsideDependencies)
                 {
-                    if (!Contains(dependency) && needed.Add(dependency))
-                        open.Push(dependency);
+                    if (Contains(dependency))
+                        continue;
+
+                    // Whether a rule inside another one runs is up to that one, so run it as a whole.
+                    var outermost = dependency;
+                    while (outermost.Parent is { } parent && !parent.Contains(this))
+                        outermost = parent;
+                    if (needed.Add(outermost))
+                        open.Push(outermost);
                 }
             }
 
-            // A rule runs the ones inside it, so those must not run a second time.
-            return needed
-                .Where(rule => !needed.Any(other => other != rule && other.Contains(rule)))
-                .OrderBy(rule => rule.Position)
-                .ToArray();
+            return needed.OrderBy(rule => rule.Position).ToArray();
         }
 
         public CompiledDelegate? Expression { get; private set; }

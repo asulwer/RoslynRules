@@ -89,10 +89,28 @@ namespace RoslynRules.Tests.WorkflowTests
             var workflow = Create(dependent, New("Parent", "true", failing, inner));
 
             workflow.Execute(X).Last().SkippedByRuleId.Should().Be(inner.Id, "the parent stopped before it got there");
-            workflow.Execute(dependent.Id, X).Success.Should().BeTrue("on its own, the rule it depends on succeeds");
+            workflow.Execute(dependent.Id, X).SkippedByRuleId.Should().Be(inner.Id, "running it by id gives the same answer");
 
             failing.Expression = "true";
             workflow.Execute(X).Should().OnlyContain(r => r.Success);
+        }
+
+        [Fact]
+        public void ById_DependencyThatAFullRunWouldSkip_IsNotRunEither()
+        {
+            Rule gate = New("Gate", "false"), inner = New("Inner"), wanted = New("Wanted");
+            var parent = New("Parent", "true", inner);
+            parent.DependsOnRuleId = gate.Id;
+            wanted.DependsOnRuleId = inner.Id;
+            var workflow = Create(wanted, parent, gate);
+            var order = Record(workflow);
+
+            workflow.Execute(X).Single(r => r.RuleId == wanted.Id).Success.Should().BeFalse();
+            order.Should().Equal("Gate");
+
+            order.Clear();
+            workflow.Execute(wanted.Id, X).Success.Should().BeFalse();
+            order.Should().Equal("Gate");
         }
 
         [Fact]
@@ -229,7 +247,9 @@ namespace RoslynRules.Tests.WorkflowTests
 
                 foreach (var rule in rules)
                 {
-                    Check(() => [workflow.Execute(rule.Id, X)]);
+                    var byId = Check(() => [workflow.Execute(rule.Id, X)])[0];
+                    if (rule.ParentRule is null && rule.IsActive)
+                        byId.Success.Should().Be(outcomes[0][rule.Id].Success, "by id gives the same result as a full run (seed {0})", seed);
                     await CheckAsync(async () => [await workflow.ExecuteAsync(rule.Id, X, token)]);
                 }
 

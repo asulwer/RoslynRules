@@ -44,7 +44,7 @@ namespace RoslynRules.Tests.Compiler
             var path = Path.Combine(_directory, name + _suffix + ".dll");
             var result = CSharpCompilation.Create(name + _suffix, [CSharpSyntaxTree.ParseText(code)],
                 [.. framework, .. references.Select(r => MetadataReference.CreateFromFile(Path.Combine(_directory, r.GetName().Name + ".dll")))],
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)).Emit(path);
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true)).Emit(path);
             result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
 
             if (!inMemory)
@@ -120,6 +120,20 @@ namespace RoslynRules.Tests.Compiler
             Run("x[0].Total == 9", new RuleParameter("x", array.GetType(), array)).Should().BeTrue();
             Run("x[0].Total == 9", new RuleParameter("x", list, Activator.CreateInstance(list, array))).Should().BeTrue();
             Run("x.Item2.Total == 9", new RuleParameter("x", tuple, Activator.CreateInstance(tuple, 1, item))).Should().BeTrue();
+        }
+
+        [Fact]
+        public void TypesOfOtherLibraries_AreFollowedToo()
+        {
+            var features = Build("Microsoft.Acme.Features", "namespace Microsoft.Acme; public class Headers { public int Count => 3; }", false);
+            var http = Build("Microsoft.Acme.Http", """
+                namespace Microsoft.Acme;
+                public class Request { public Headers Headers { get; } = new(); }
+                public class Context { public Request Request { get; } = new(); public unsafe delegate* unmanaged<int, void> Callback; }
+                """, false, features);
+            var type = http.GetType("Microsoft.Acme.Context")!;
+
+            Run("x.Request.Headers.Count == 3", new RuleParameter("x", type, Activator.CreateInstance(type))).Should().BeTrue();
         }
 
         [Fact]

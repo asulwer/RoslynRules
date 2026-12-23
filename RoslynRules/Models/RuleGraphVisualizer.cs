@@ -18,16 +18,19 @@ namespace RoslynRules.Models
         /// <param name="includeInactive">If true, includes inactive rules in the graph (shown dashed).</param>
         /// <returns>Graphviz DOT string.</returns>
         public static string ToDot(Workflow workflow, bool includeInactive = false)
+            => ToDot(workflow.Rules, workflow.Description, includeInactive);
+
+        private static string ToDot(IEnumerable<Rule> rules, string title, bool includeInactive)
         {
             var sb = new StringBuilder();
             sb.AppendLine("digraph Rules {");
             sb.AppendLine("    rankdir=TB;");
-            sb.AppendLine($"    label=\"{EscapeDotLabel(workflow.Description)}\";");
+            sb.AppendLine($"    label=\"{EscapeDotLabel(title)}\";");
             sb.AppendLine("    labelloc=t;");
             sb.AppendLine("    node [shape=box, style=rounded];");
             sb.AppendLine();
 
-            var allRules = FlattenRules(workflow.Rules, includeInactive).ToList();
+            var allRules = FlattenRules(rules, includeInactive).ToList();
             var ruleMap = allRules.ToDictionary(r => r.Id);
 
             // Define nodes
@@ -71,11 +74,14 @@ namespace RoslynRules.Models
         /// <param name="includeInactive">If true, includes inactive rules in the graph (shown with different styling).</param>
         /// <returns>Mermaid diagram string.</returns>
         public static string ToMermaid(Workflow workflow, bool includeInactive = false)
+            => ToMermaid(workflow.Rules, includeInactive);
+
+        private static string ToMermaid(IEnumerable<Rule> rules, bool includeInactive)
         {
             var sb = new StringBuilder();
             sb.AppendLine("graph TD");
 
-            var allRules = FlattenRules(workflow.Rules, includeInactive).ToList();
+            var allRules = FlattenRules(rules, includeInactive).ToList();
             var ruleMap = allRules.ToDictionary(r => r.Id);
 
             foreach (var rule in allRules)
@@ -121,10 +127,7 @@ namespace RoslynRules.Models
         /// <param name="includeInactive">If true, includes inactive child rules.</param>
         /// <returns>Graphviz DOT string.</returns>
         public static string ToDot(Rule rule, bool includeInactive = false)
-        {
-            var workflow = new Workflow { Rules = { rule } };
-            return ToDot(workflow, includeInactive);
-        }
+            => ToDot(new[] { rule }, string.Empty, includeInactive);
 
         /// <summary>
         /// Generates a simplified Mermaid diagram for a single rule tree.
@@ -133,10 +136,7 @@ namespace RoslynRules.Models
         /// <param name="includeInactive">If true, includes inactive child rules.</param>
         /// <returns>Mermaid diagram string.</returns>
         public static string ToMermaid(Rule rule, bool includeInactive = false)
-        {
-            var workflow = new Workflow { Rules = { rule } };
-            return ToMermaid(workflow, includeInactive);
-        }
+            => ToMermaid(new[] { rule }, includeInactive);
 
         // ==================== HELPERS ====================
 

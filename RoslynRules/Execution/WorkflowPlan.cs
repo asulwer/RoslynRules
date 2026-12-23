@@ -34,6 +34,10 @@ namespace RoslynRules.Execution
     {
         private readonly Dictionary<Guid, CompiledRule> _byId = new();
 
+        // The text each rule had when the provider was first used for it. Kept from version to version, also for
+        // rules that are switched off or removed in between.
+        private readonly Dictionary<Guid, (string Expression, string Action)> _textWhenFirstBound = new();
+
         /// <summary>The state of the workflow this version was made from. Never matches when a rule still has
         /// to be compiled, because the parameter was not known yet.</summary>
         public long Revision { get; private set; }
@@ -67,18 +71,43 @@ namespace RoslynRules.Execution
         public static WorkflowPlan Create(Rule[] rules, long revision, CompileSettings settings, WorkflowPlan? previous,
             Func<ExpressionCompiler> compiler)
         {
+            var plan = CreateDetached(rules, revision, settings, previous, compiler);
+            foreach (var rule in plan._byId.Values)
+                rule.Source.UseCache(rule.Cache);
+            return plan;
+        }
+
+        /// <summary>
+        /// Prepares rules without any effect on them or on the workflow they are in.
+        /// </summary>
+        /// <exception cref="RuleCompilationException">Thrown when a rule does not compile.</exception>
+        public static WorkflowPlan CreateDetached(Rule[] rules, long revision, CompileSettings settings, WorkflowPlan? previous,
+            Func<ExpressionCompiler> compiler)
+        {
             var plan = new WorkflowPlan(rules, revision, settings);
             plan.WorkOutOrder();
+            plan.RememberFirstTexts(previous);
 
             foreach (var rule in plan.Rules)
                 plan.Prepare(rule, previous, compiler);
 
             if (plan._byId.Values.Any(r => r is { IsActive: true, IsPrepared: false }))
                 plan.Revision = -1;
-
-            foreach (var rule in plan._byId.Values)
-                rule.Source.UseCache(rule.Cache);
             return plan;
+        }
+
+        private void RememberFirstTexts(WorkflowPlan? previous)
+        {
+            if (Settings.Provider is null)
+                return;
+
+            if (previous is not null && ReferenceEquals(previous.Settings.Provider, Settings.Provider))
+            {
+                foreach (var (id, text) in previous._textWhenFirstBound)
+                    _textWhenFirstBound.Add(id, text);
+            }
+            foreach (var rule in _byId.Values)
+                _textWhenFirstBound.TryAdd(rule.Id, (rule.ExpressionText, rule.ActionText));
         }
 
         private CompiledRule[] AddAll(Rule[] rules, CompiledRule? parent)
@@ -209,7 +238,7 @@ namespace RoslynRules.Execution
                 Settings.CanReuseCodeFrom(previousPlan!.Settings);
             if (reused)
                 rule.UseCode(previous!);
-            else if (!TryBind(rule, previous, previousPlan) && !TryCompile(rule, compiler))
+            else if (!TryBind(rule, previous) && !TryCompile(rule, compiler))
                 return;
             rule.IsPrepared = true;
 
@@ -222,10 +251,10 @@ namespace RoslynRules.Execution
                 rule.Children.Length == previous.Children.Length &&
                 rule.Children.Zip(previous.Children).All(c => c.First.IsUnchanged && c.First.Id == c.Second.Id);
             if (rule.CacheDuration.HasValue)
-                rule.Cache = rule.IsUnchanged && previous!.Cache is { } cache ? cache : new RuleCache();
+                rule.Cache = rule.IsUnchanged && rule.CacheDuration == previous!.CacheDuration && previous.Cache is { } cache ? cache : new RuleCache();
         }
 
-        private bool TryBind(CompiledRule rule, CompiledRule? previous, WorkflowPlan? previousPlan)
+        private bool TryBind(CompiledRule rule, CompiledRule? previous)
         {
             if (Settings.Provider is not { } provider || !provider.TryGetBinding(rule.Id, out var binding))
                 return false;
@@ -237,7 +266,7 @@ namespace RoslynRules.Execution
                 matches = rule.HasSameTextAs(binding.ExpressionText, binding.ActionText) ||
                     !rule.HasText && previous is not { HasText: true };
             else
-                matches = previous is null || !ReferenceEquals(provider, previousPlan!.Settings.Provider) || rule.HasSameTextAs(previous);
+                matches = _textWhenFirstBound[rule.Id] is var (expression, action) && rule.HasSameTextAs(expression, action);
 
             // Code for only a part of the rule would skip the other part without anyone noticing.
             var isComplete =

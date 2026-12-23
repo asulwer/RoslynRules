@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rules only run inside a workflow.** `Rule` no longer has `Compile`, `BindCompiled`, `Execute`, `ExecuteAsync`, `ExecuteWithContext` and `ExecuteWithContextAsync`. `RuleBatch` and `CompiledWorkflow` are removed; use `Workflow`, which `WorkflowReloader.Current` and `SnapshotManager.RestoreAndCompile` now return. `RuleTemplate.Instantiate` only takes the placeholder values. See [Migration](docs/migration.md)
 - **Rules are no longer locked after compiling.** They can be edited at any time, and the next run compiles what changed. If an edited rule does not compile, that run throws and no rule runs
 - **A rule belongs to one workflow.** Adding it to a second one, or adding it twice, throws. `Rule.Workflow` and `Rule.ParentRule` are set automatically, also for rules loaded with Entity Framework, and can no longer be set by hand
+- Assigning a list to `Workflow.Rules` or `Rule.ChildRules` copies its rules. Rules added to that list later are ignored; add them to the property instead
 - Rule ids must be unique across all rules in a workflow, including child rules and rules that are switched off
 - A rule that does not compile throws `RuleCompilationException` with its id and description, instead of `TargetInvocationException`
 

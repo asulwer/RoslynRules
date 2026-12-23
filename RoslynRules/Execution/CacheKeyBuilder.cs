@@ -2,8 +2,13 @@ using RoslynRules.Compiler;
 using RoslynRules.Models;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Dynamic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -196,7 +201,7 @@ namespace RoslynRules.Execution
                 for (; current is not null && current != typeof(object) && current != typeof(ValueType); current = current.BaseType)
                 {
                     var isFramework = current.IsArray || FrameworkAssembly.Matches(current.Assembly.GetName().Name);
-                    if (isFramework && IsFrameworkCollection(current))
+                    if (isFramework && IsKnownCollection(current))
                     {
                         return new Contents
                         {
@@ -207,6 +212,10 @@ namespace RoslynRules.Execution
                             Comparers = current.GetProperties().Where(p => p.Name is "Comparer" or "KeyComparer" or "ValueComparer").ToArray()
                         };
                     }
+
+                    // Some known collections are internal classes that derive from the public one.
+                    if (isFramework && DerivesFromKnownCollection(current))
+                        continue;
 
                     // The internals of framework classes include things like locks and cached values. Structs
                     // and tuples are just their fields.
@@ -223,12 +232,31 @@ namespace RoslynRules.Execution
                 return new Contents { Fields = fields.ToArray() };
             }
 
-            // Only collections with a known number of items: others may run a query when they are read.
-            [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Only looks for interfaces; one that was removed means no caching.")]
-            private static bool IsFrameworkCollection(Type type) =>
-                typeof(ICollection).IsAssignableFrom(type) ||
-                typeof(IEnumerable).IsAssignableFrom(type) && type.GetInterfaces().Any(i => i.IsGenericType &&
-                    (i.GetGenericTypeDefinition() == typeof(ICollection<>) || i.GetGenericTypeDefinition() == typeof(IReadOnlyCollection<>)));
+            // Collections that are nothing more than their items and how they compare them. Others can hold
+            // more, like the key of a group or the values of a NameValueCollection, or run a query when read.
+            private static readonly HashSet<Type> KnownCollections = new()
+            {
+                typeof(List<>), typeof(Dictionary<,>), typeof(HashSet<>), typeof(Queue<>), typeof(Stack<>), typeof(LinkedList<>),
+                typeof(SortedSet<>), typeof(SortedDictionary<,>), typeof(SortedList<,>), typeof(ArraySegment<>),
+                typeof(Collection<>), typeof(ObservableCollection<>), typeof(ReadOnlyCollection<>), typeof(ArrayList), typeof(ExpandoObject),
+                typeof(ConcurrentDictionary<,>), typeof(ConcurrentQueue<>), typeof(ConcurrentStack<>), typeof(ConcurrentBag<>),
+                typeof(ImmutableArray<>), typeof(ImmutableList<>), typeof(ImmutableDictionary<,>), typeof(ImmutableHashSet<>),
+                typeof(ImmutableSortedSet<>), typeof(ImmutableSortedDictionary<,>), typeof(ImmutableQueue<>), typeof(ImmutableStack<>),
+                typeof(FrozenDictionary<,>), typeof(FrozenSet<>)
+            };
+
+            private static bool DerivesFromKnownCollection(Type type)
+            {
+                for (var baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
+                {
+                    if (IsKnownCollection(baseType))
+                        return true;
+                }
+                return false;
+            }
+
+            private static bool IsKnownCollection(Type type) =>
+                type.IsArray || KnownCollections.Contains(type.IsConstructedGenericType ? type.GetGenericTypeDefinition() : type);
         }
     }
 }

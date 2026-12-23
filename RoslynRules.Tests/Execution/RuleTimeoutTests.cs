@@ -242,5 +242,20 @@ namespace RoslynRules.Tests.Execution
             Assert.True(result.Success);
             Assert.Single(result.ChildResults);
         }
+
+        [Fact]
+        public async Task ManyRulesAtOnce_WaitingForAThreadDoesNotCount()
+        {
+            // Together these take several times as long as the timeout, on any number of cores.
+            var count = Environment.ProcessorCount * 12;
+            var workflow = new global::RoslynRules.Models.Workflow();
+            for (var i = 0; i < count; i++)
+                workflow.Rules.Add(new Rule { Expression = $"System.Threading.Thread.CurrentThread.Join(150) == false && x + {i % 5} > 0", Timeout = TimeSpan.FromSeconds(1) });
+            workflow.Compile(_executeParams, compiler: TestCompiler.Instance);
+
+            var results = await workflow.ExecuteParallelAsync(_executeParams, TestContext.Current.CancellationToken);
+
+            Assert.All(results, r => Assert.True(r.Success));
+        }
     }
 }

@@ -438,6 +438,21 @@ namespace RoslynRules.Tests.WorkflowTests
             workflow.Execute(parent.Id, X(3)).Success.Should().BeFalse("the cached result came from the old child rule");
         }
 
+        [Fact]
+        public void ShorterCacheDuration_AppliesToTheNextRun()
+        {
+            var rule = new Rule { Expression = "true", CacheDuration = TimeSpan.FromHours(1) };
+            var workflow = Create(rule);
+            var runs = CountRuns(rule);
+            workflow.Execute(X(1)).ToList();
+            workflow.Execute(X(1)).ToList();
+            runs().Should().Be(1);
+
+            rule.CacheDuration = TimeSpan.FromMinutes(1);
+            workflow.Execute(X(1)).ToList();
+            runs().Should().Be(2, "results kept for the old duration could be too old");
+        }
+
         // ==================== ONE PLACE FOR EACH RULE ====================
 
         [Fact]
@@ -505,6 +520,50 @@ namespace RoslynRules.Tests.WorkflowTests
 
             workflow.Rules.Clear();
             a.Workflow.Should().BeNull();
+        }
+
+        [Fact]
+        public void FailedReplacement_ChangesNothing()
+        {
+            Rule a = new() { Expression = "true" }, b = new() { Expression = "true" };
+            var workflow = Create(a);
+
+            workflow.Invoking(w => w.Rules = [b, a, b]).Should().Throw<InvalidOperationException>("a rule cannot be in a list twice");
+            workflow.Invoking(w => w.Rules = [a, a]).Should().Throw<InvalidOperationException>();
+
+            workflow.Rules.Should().Equal(a);
+            a.Workflow.Should().Be(workflow);
+            b.Workflow.Should().BeNull();
+            Create(b).Rules.Should().ContainSingle();
+        }
+
+        [Fact]
+        public void RulesMovedByTwoThreads_AlwaysKnowTheirWorkflow()
+        {
+            for (var round = 0; round < 3000; round++)
+            {
+                var rule = new Rule { Expression = "true" };
+                Workflow from = Create(rule), to = Create();
+                using var start = new Barrier(2);
+                var adding = new Thread(() =>
+                {
+                    start.SignalAndWait(TestContext.Current.CancellationToken);
+                    while (rule.Workflow != to)
+                    {
+                        try { to.Rules.Add(rule); break; }
+                        catch (InvalidOperationException) { }
+                    }
+                });
+                adding.Start();
+                start.SignalAndWait(TestContext.Current.CancellationToken);
+                if (round % 2 == 0)
+                    from.Rules.Remove(rule);
+                else
+                    from.Rules.Clear();
+                adding.Join();
+
+                rule.Workflow.Should().BeSameAs(to, "round {0}", round);
+            }
         }
 
         [Fact]
@@ -631,6 +690,33 @@ namespace RoslynRules.Tests.WorkflowTests
             workflow.BindCompiled(provider);
             rule.Expression = "x > 1";
             workflow.Execute(rule.Id, X(0)).Success.Should().BeFalse();
+        }
+
+        [Fact]
+        public void Provider_WithoutText_NoticesEditsMadeWhileTheRuleDidNotRun()
+        {
+            var rule = new Rule { Expression = "x > 100" };
+            var workflow = Create(rule, new Rule { Expression = "true" });
+            var provider = new Provider { [rule.Id] = Bound() };
+            workflow.BindCompiled(provider);
+            workflow.Execute(X(0)).First().Success.Should().BeTrue();
+
+            rule.IsActive = false;
+            rule.Expression = "x > 1";
+            workflow.Execute(X(0)).Should().ContainSingle();
+            rule.IsActive = true;
+            workflow.Execute(X(0)).First().Success.Should().BeFalse("the binding belongs to the text before the edit");
+
+            workflow.Compile(X(0), additionalNamespaces: ["System.IO"], ruleProvider: provider);
+            workflow.Execute(X(0)).First().Success.Should().BeFalse();
+
+            workflow.Rules.Remove(rule);
+            workflow.Execute(X(0)).Should().ContainSingle();
+            workflow.Rules.Add(rule);
+            workflow.Execute(rule.Id, X(0)).Success.Should().BeFalse();
+
+            rule.Expression = "x > 100";
+            workflow.Execute(rule.Id, X(0)).Success.Should().BeTrue("the text is the original one again");
         }
 
         [Fact]

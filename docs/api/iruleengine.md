@@ -22,8 +22,8 @@ public interface IRuleEngine
 | Method | Returns | Use Case |
 |--------|---------|----------|
 | `Compile(parameter, ...)` | `void` | Optional: compile before the first run |
-| `Execute(ruleId, parameter)` | `RuleResult` | Run one rule |
-| `ExecuteAsync(ruleId, parameter, ct)` | `Task<RuleResult>` | Run one rule, async |
+| `Execute(ruleId, parameter)` | `RuleResult` | Run one rule. Optional for your own engines |
+| `ExecuteAsync(ruleId, parameter, ct)` | `Task<RuleResult>` | Run one rule, async. Optional for your own engines |
 | `Execute(parameter)` | `IEnumerable<RuleResult>` | Sequential execution |
 | `ExecuteAsync(parameter, ct)` | `IAsyncEnumerable<RuleResult>` | Streaming async |
 | `ExecuteParallel(parameter)` | `RuleResult[]` | CPU-bound parallel |

@@ -457,9 +457,16 @@ namespace RoslynRules.Execution
         {
             using var stopRule = new CancellationTokenSource();
             using var stopTimer = new CancellationTokenSource();
-            var workTask = Task.Run(() => ExecuteCoreAsyncInternal(context, parameter, stopRule.Token), stopRule.Token);
 
-            if (await Task.WhenAny(workTask, Task.Delay(timeout, stopTimer.Token)) != workTask)
+            // The rule starts the timer itself, so that waiting for a free thread does not count.
+            var started = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var workTask = Task.Run(() =>
+            {
+                started.SetResult(Task.Delay(timeout, stopTimer.Token));
+                return ExecuteCoreAsyncInternal(context, parameter, stopRule.Token);
+            });
+
+            if (await Task.WhenAny(workTask, await started.Task) != workTask)
             {
                 stopRule.Cancel(); // before its next child rule, expression or action
                 throw new RuleTimeoutException(Id, timeout);

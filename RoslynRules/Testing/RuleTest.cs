@@ -1,3 +1,5 @@
+using RoslynRules.Compiler;
+using RoslynRules.Execution;
 using RoslynRules.Models;
 using System;
 using System.Collections.Generic;
@@ -197,22 +199,14 @@ namespace RoslynRules.Testing
         }
 
         /// <summary>
-        /// Runs the rule in the workflow it is part of, or in a temporary one.
+        /// Compiles only the tested rule and its child rules, and leaves the workflow it may be in alone.
         /// </summary>
-        private static T RunInWorkflow<T>(Rule rule, Func<Workflow, T> run)
+        private static CompiledRule Prepare(Rule rule, RuleParameter parameter, string[] namespaces)
         {
-            if (rule.Workflow is { } workflow)
-                return run(workflow);
-
-            workflow = new Workflow { Description = rule.Description, Rules = { rule } };
-            try
-            {
-                return run(workflow);
-            }
-            finally
-            {
-                workflow.Rules.Remove(rule);
-            }
+            AotCompatibility.ThrowIfAot(nameof(RuleTest));
+            var plan = WorkflowPlan.CreateDetached(new[] { rule }, 0, new CompileSettings(parameter, namespaces), null, () => new ExpressionCompiler());
+            plan.TryGetRule(rule.Id, out var compiled);
+            return compiled;
         }
 
         private RuleResult RunRule()
@@ -224,11 +218,8 @@ namespace RoslynRules.Testing
 
             _rule.Validate();
 
-            return RunInWorkflow(_rule, workflow =>
-            {
-                workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
-                return ApplyAssertions(workflow.Execute(_rule.Id, parameter));
-            });
+            var rule = Prepare(_rule, parameter, namespaces);
+            return ApplyAssertions(rule.IsActive ? rule.Execute(new RuleContext(), parameter) : rule.SkipInactive());
         }
 
         private RuleResult RunWorkflow()
@@ -263,11 +254,8 @@ namespace RoslynRules.Testing
 
             _rule.Validate();
 
-            return await RunInWorkflow(_rule, async workflow =>
-            {
-                workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
-                return ApplyAssertions(await workflow.ExecuteAsync(_rule.Id, parameter));
-            });
+            var rule = Prepare(_rule, parameter, namespaces);
+            return ApplyAssertions(rule.IsActive ? await rule.ExecuteAsync(new RuleContext(), parameter) : rule.SkipInactive());
         }
 
         private async Task<RuleResult> RunWorkflowAsync()

@@ -504,5 +504,21 @@ namespace RoslynRules.Tests.Integration
             summary.Should().Contain("1 passed, 0 failed");
             summary.Should().Contain("PASS");
         }
+
+        [Fact]
+        public void TestingARule_LeavesItsWorkflowAlone()
+        {
+            var tested = new Rule { Description = "Tested", Expression = "x > 0" };
+            var other = new Rule { Description = "Other", Expression = "Path.GetFileName(x.ToString()) != null" };
+            var workflow = new Workflow { Rules = { tested, other } };
+            var x = new RuleParameter("x", typeof(int), 1);
+            workflow.Compile(x, additionalNamespaces: new[] { "System.IO" });
+
+            RuleTest.For(tested).WithInput("x", 1).ExpectSuccess().Run();
+            RuleTest.For(tested).WithInput("x", "text").WithNamespace("System").ExpectSuccess().Invoking(t => t.Run()).Should().Throw<Exception>("x is text here");
+
+            workflow.Execute(x).Should().HaveCount(2).And.OnlyContain(r => r.Success);
+            tested.Workflow.Should().Be(workflow);
+        }
     }
 }

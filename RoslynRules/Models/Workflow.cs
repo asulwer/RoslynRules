@@ -95,6 +95,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Top-level rules in this workflow. Child rules are nested inside their parents.
         /// Adding a rule sets its <see cref="Rule.Workflow"/>. A rule can only be in one workflow.
+        /// Assigning a list copies its rules; add later ones to this property, not to that list.
         /// </summary>
         /// <exception cref="InvalidOperationException">Thrown when adding a rule that is already in a workflow or is a child of another rule.</exception>
         public IList<Rule> Rules
@@ -310,6 +311,9 @@ namespace RoslynRules.Models
             }
         }
 
+        void IRuleEngine.Compile(RuleParameter parameter, string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider)
+            => Compile(parameter, additionalNamespaces, referenceProvider);
+
         /// <summary>
         /// Uses pre-compiled delegates from a build-time, source-generated <see cref="ICompiledRuleProvider"/>.
         /// This is the Native AOT way to prepare a workflow: no reflection, no assembly loading.
@@ -380,7 +384,8 @@ namespace RoslynRules.Models
 
         /// <summary>
         /// Runs one rule and its child rules. No other rules run, except those they depend on, which run
-        /// first; if one does not succeed, the requested rule is skipped as in a full run.
+        /// first; if one does not succeed, the requested rule is skipped as in a full run. When it depends on
+        /// a rule inside another one, that other rule runs as a whole.
         /// Child rules can be run too, without checking their parent.
         /// </summary>
         /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
