@@ -1,4 +1,3 @@
-using RoslynRules.Snapshots;
 using System;
 
 namespace RoslynRules.HotReload
@@ -11,20 +10,20 @@ namespace RoslynRules.HotReload
         /// <summary>
         /// The workflow that is now current.
         /// </summary>
-        public CompiledWorkflow Workflow { get; }
+        public Models.Workflow Workflow { get; }
 
         /// <summary>
         /// The workflow that was replaced. Don't hold on to it: its compiled code stays in memory
         /// for as long as it is referenced.
         /// </summary>
-        public CompiledWorkflow Previous { get; }
+        public Models.Workflow Previous { get; }
 
         /// <summary>
         /// When the swap happened (UTC).
         /// </summary>
         public DateTime TimestampUtc { get; } = DateTime.UtcNow;
 
-        internal WorkflowReloadedEventArgs(CompiledWorkflow workflow, CompiledWorkflow previous)
+        internal WorkflowReloadedEventArgs(Models.Workflow workflow, Models.Workflow previous)
         {
             Workflow = workflow;
             Previous = previous;

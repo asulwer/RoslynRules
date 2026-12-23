@@ -17,15 +17,13 @@ public sealed class Rule
 
 **Key characteristics:**
 - `sealed` — cannot be subclassed
-- Properties become **immutable after `Compile()`** — modification throws `RuleCompilationException`
+- Can be **edited at any time**; the workflow's next run uses the change
+- Belongs to **one workflow** at a time
 - Supports both **sync** and **async** expressions (auto-detected via `await`)
 
-> **A rule lives inside a workflow.** You author `Rule` objects on their own, but a
-> rule is not a standalone execution unit — wrap your rules in a [`Workflow`](workflow.md),
-> which owns the compiler and drives compilation and execution. The `Compile` and
-> `Execute` methods below are the per-rule machinery the workflow invokes for each of
-> its rules; call `Workflow.Compile()` / `Workflow.Execute()` rather than driving
-> individual rules yourself.
+> **A rule only runs inside a workflow.** Add it to a [`Workflow`](workflow.md) and run the
+> workflow, or run just this rule with `workflow.Execute(rule.Id, parameter)`. The workflow
+> compiles the rule when needed.
 
 ---
 
@@ -35,18 +33,19 @@ public sealed class Rule
 |----------|------|-------------|
 | `Id` | `Guid` | Unique identifier (auto-generated on construction) |
 | `Description` | `string` | Human-readable purpose |
-| `IsActive` | `bool` | When `false`, rule is skipped during execution (default: `true`) |
+| `IsActive` | `bool` | When `false`, the rule and its child rules do not run (default: `true`) |
 | `Expression` | `string` | C# boolean expression evaluated during execution |
 | `Action` | `string` | C# expression executed when rule succeeds |
 | `Priority` | `int` | Execution priority — higher values execute first (default: `0`) |
 | `Timeout` | `TimeSpan?` | Per-rule execution timeout (`null` = no timeout) |
 | `CacheDuration` | `TimeSpan?` | Result caching duration (`null` = disabled) |
 | `DependsOnRuleId` | `Guid?` | Rule that must succeed before this one runs; otherwise this rule is skipped |
-| `ParentRuleId` | `Guid?` | Foreign key for parent rule (structural nesting) |
+| `WorkflowId` | `Guid?` | Id of the workflow; follows `Workflow` |
+| `ParentRuleId` | `Guid?` | Id of the parent rule; follows `ParentRule` |
 | `ChildRules` | `IList<Rule>` | Child rules evaluated bottom-up before parent |
-| `ParentRule` | `Rule?` | Navigation to parent (EF support) |
+| `ParentRule` | `Rule?` | The rule this is a child of; set when it is added to `ChildRules` |
 | `DependsOnRule` | `Rule?` | Navigation to dependency rule (EF support) |
-| `Workflow` | `Workflow?` | Navigation to parent workflow (EF support) |
+| `Workflow` | `Workflow?` | The workflow this rule is in; set when it is added |
 | `Logger` | `ILogger?` | Optional logger for structured execution events |
 | `OnRuleExecuting` | `event` | Fires before execution; set `Cancel = true` to skip |
 | `OnRuleExecuted` | `event` | Fires after execution with result and timing |
@@ -63,7 +62,6 @@ Checks rule structure and expression syntax before compilation. Throws on errors
 rule.Validate(); // Throws:
                    // - RuleValidationException: empty rule
                    // - SyntaxErrorException: invalid C# syntax
-                   // - CircularReferenceException: circular child refs
 ```
 
 **Parameters:**
@@ -82,76 +80,12 @@ if (errors.Any())
 }
 ```
 
-### `Compile(ExpressionCompiler, RuleParameter, string[]?, AssemblyReferenceProvider?)`
-
-Compiles `Expression` and `Action` into typed delegates from a single parameter.
-**Locks all properties** after compilation.
-
-```csharp
-var compiler = new ExpressionCompiler();
-// Compile: type only, value can be null/default
-var compileParam = new RuleParameter("c", typeof(Customer));
-rule.Compile(compiler, compileParam);
-
-// After compile — immutable:
-rule.Description = "New name"; // ❌ RuleCompilationException
-```
-
-### `Execute(RuleParameter)`
-
-Synchronous execution. Bottom-up order: children → Expression → Action.
-
-Validates that execution-time parameters match the compile-time schema established during `Compile()`. Throws `RuleValidationException` on name or type mismatch.
-
-```csharp
-var result = rule.Execute(parameter);
-// result.Success = true if all children pass AND Expression passes
-```
-
-**Parameter validation:**
-- Parameter **name** must match exactly (case-sensitive, ordinal comparison)
-- Parameter **type** must be assignable to the compile-time type (supports inheritance)
-
-```csharp
-// Compile with "customer" as Customer
-rule.Compile(compiler, new RuleParameter("customer", typeof(Customer)));
-
-// Execute with matching name and type — succeeds
-rule.Execute(new RuleParameter("customer", typeof(Customer), alice));
-
-// Execute with wrong name — throws RuleValidationException
-rule.Execute(new RuleParameter("cust", typeof(Customer), alice));
-
-// Execute with incompatible type — throws RuleValidationException
-rule.Execute(new RuleParameter("customer", typeof(Order), order));
-```
-
-### `ExecuteAsync(RuleParameter)`
-
-Asynchronous execution for rules containing `await`.
-
-Same parameter validation as `Execute` — throws `RuleValidationException` on name or type mismatch.
-
-```csharp
-var result = await rule.ExecuteAsync(parameter);
-```
-
-### `ExecuteWithContext(RuleContext?, RuleParameter)`
-
-Executes with access to dependency results via `RuleContext`.
-
-```csharp
-var context = new RuleContext();
-var result = rule.ExecuteWithContext(context, parameter);
-// context now contains this rule's result for dependents
-```
-
 ### `ClearCache()`
 
 Removes all cached results, forcing the next evaluation to re-execute. Thread-safe.
 
 ```csharp
-rule.ClearCache();  // Force next Execute/ExecuteAsync to re-run
+rule.ClearCache();  // The next run evaluates the rule again
 ```
 
 ### `ValidateSemantics(ExpressionCompiler, RuleParameter, string[]?)`

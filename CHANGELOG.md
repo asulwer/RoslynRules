@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- **Rules only run inside a workflow.** `Rule` no longer has `Compile`, `BindCompiled`, `Execute`, `ExecuteAsync`, `ExecuteWithContext` and `ExecuteWithContextAsync`. `RuleBatch` and `CompiledWorkflow` are removed; use `Workflow`, which `WorkflowReloader.Current` and `SnapshotManager.RestoreAndCompile` now return. `RuleTemplate.Instantiate` only takes the placeholder values. See [Migration](docs/migration.md)
+- **Rules are no longer locked after compiling.** They can be edited at any time, and the next run compiles what changed. If an edited rule does not compile, that run throws and no rule runs
+- **A rule belongs to one workflow.** Adding it to a second one, or adding it twice, throws. `Rule.Workflow` and `Rule.ParentRule` are set automatically, also for rules loaded with Entity Framework, and can no longer be set by hand
+- Rule ids must be unique across all rules in a workflow, including child rules and rules that are switched off
+- A rule that does not compile throws `RuleCompilationException` with its id and description, instead of `TargetInvocationException`
+
+### Added
+
+- `Workflow.Execute(ruleId, parameter)` and `Workflow.ExecuteAsync(ruleId, parameter)` run one rule, after the rule it depends on. A rule that is switched off returns `Success = false` and `IsActive = false`
+- Calling `Workflow.Compile` is now optional: a run compiles what is new or changed
+- `Workflow.Compile` accepts an `ICompiledRuleProvider`, to use build-time code and compile the rest, and an `ExpressionCompiler`, to share compiled rules between workflows
+- `CompiledRuleBinding.ExpressionText` and `ActionText`, filled in by the source generator
+
+### Changed
+
+- Running a workflow with 315 rules takes about half the time and less than half the memory it did, because the order is only worked out when rules change
+
+### Fixed
+
+- A rule whose text was edited after the build could run its old build-time code
+- A rule without build-time code could succeed without its expression being checked, if it had child rules
+- A rule whose action did not compile could still run and succeed
+- A rule with a logger or parent rule could not be saved to JSON and loaded again
+- Validation messages contained `&apos;` instead of an apostrophe
+
 ## [2026.12.23-1] - 2026-12-23
 
 ### Added

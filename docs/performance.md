@@ -37,9 +37,9 @@ var result = delegate.DynamicInvoke(args);  // Boxing + reflection
 var result = _delegate(customer);  // Direct call, zero overhead
 ```
 
-### 3. Immutable Rules
+### 3. Compiled Versions
 
-Properties locked after `Compile()`. Zero locks, zero contention.
+Each run uses an unchangeable compiled version of the workflow. Zero locks, zero contention.
 
 ### 4. Parallel.For
 
@@ -53,7 +53,7 @@ Independent rules run on thread pool. No manual Task creation.
 | Many complex rules | Use `ExecuteParallel()` |
 | Rules hit database/HTTP | Use `ExecuteParallelAsync()` |
 | One-time setup | Call `Validate()` + `Compile()` at startup |
-| Hot path | Reuse compiled workflow, never recompile |
+| Hot path | Reuse the same workflow; only edited rules are compiled again |
 | Rapidly changing rules | Lower `maxCompilesBeforeRecycle` |
 | Stable production rules | Raise `maxCompilesBeforeRecycle` |
 

@@ -34,12 +34,9 @@ public class RuleTemplate
 
 ### Methods
 
-#### `Instantiate(Dictionary<string, object>, ExpressionCompiler, RuleParameter, string[], AssemblyReferenceProvider?)`
+#### `Instantiate(Dictionary<string, object>)`
 
-Creates a compiled `Rule` from the template with placeholder values substituted. The template
-compiles against a single `RuleParameter`. The trailing
-`AssemblyReferenceProvider? referenceProvider = null` argument is optional and controls
-compilation sandboxing.
+Creates a `Rule` from the template with the placeholder values filled in. Add it to a workflow to run it.
 
 ```csharp
 var template = new RuleTemplate
@@ -50,8 +47,7 @@ var template = new RuleTemplate
 template.Placeholders.Add("minAge", PlaceholderKind.Value);
 
 var values = new Dictionary<string, object> { ["minAge"] = 18 };
-var parameter = new RuleParameter("customer", typeof(Customer));
-var rule = template.Instantiate(values, compiler, parameter, Array.Empty<string>());
+workflow.Rules.Add(template.Instantiate(values));
 ```
 
 #### `ExtractPlaceholders()`
@@ -84,4 +80,3 @@ IReadOnlyList<string> names = template.ExtractPlaceholders();
 ## Related
 
 - [Rule](rule.md) — Produced by template instantiation
-- [ExpressionCompiler](expressioncompiler.md) — Required for instantiation

@@ -21,6 +21,14 @@ namespace RoslynRules.Tests.Execution
             _compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
         }
 
+        // Rules raise this event when they are evaluated, but not when the result comes from the cache.
+        private static Func<int> CountEvaluations(Rule rule)
+        {
+            var count = 0;
+            rule.OnRuleExecuting += (_, _) => count++;
+            return () => count;
+        }
+
         [Fact]
         public void Execute_CacheEnabled_SecondCallReturnsCachedResult()
         {
@@ -31,16 +39,16 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
+            var evaluations = CountEvaluations(rule);
 
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(_parameters);
-            var result2 = rule.Execute(_parameters);
+            var result1 = rule.RunInWorkflow(_parameters);
+            var result2 = rule.RunInWorkflow(_parameters);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
-            // Cached result should be the same reference (struct equality)
-            result2.Should().Be(result1);
+            evaluations().Should().Be(1);
         }
 
         [Theory]
@@ -55,9 +63,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            Task<RuleResult> Run() => useAsync ? rule.ExecuteAsync(_parameters) : Task.FromResult(rule.Execute(_parameters));
+            Task<RuleResult> Run() => useAsync ? rule.RunInWorkflowAsync(_parameters) : Task.FromResult(rule.RunInWorkflow(_parameters));
 
             EventHandler<RuleExecutingEventArgs> skip = (_, args) => args.Cancel = true;
             rule.OnRuleExecuting += skip;
@@ -77,16 +85,16 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = null // disabled
             };
+            var evaluations = CountEvaluations(rule);
 
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(_parameters);
-            var result2 = rule.Execute(_parameters);
+            var result1 = rule.RunInWorkflow(_parameters);
+            var result2 = rule.RunInWorkflow(_parameters);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
-            // Should re-evaluate (different struct instances)
-            result2.Should().NotBe(result1);
+            evaluations().Should().Be(2);
         }
 
         [Fact]
@@ -99,17 +107,18 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMilliseconds(50)
             };
+            var evaluations = CountEvaluations(rule);
 
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(_parameters);
+            var result1 = rule.RunInWorkflow(_parameters);
             System.Threading.Thread.Sleep(100); // Let cache expire
-            var result2 = rule.Execute(_parameters);
+            var result2 = rule.RunInWorkflow(_parameters);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
             // After expiration, should be a fresh evaluation
-            result2.Should().NotBe(result1);
+            evaluations().Should().Be(2);
         }
 
         [Fact]
@@ -122,17 +131,18 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
+            var evaluations = CountEvaluations(rule);
 
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(_parameters);
+            var result1 = rule.RunInWorkflow(_parameters);
             rule.ClearCache();
-            var result2 = rule.Execute(_parameters);
+            var result2 = rule.RunInWorkflow(_parameters);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
             // After clear, should be a fresh evaluation
-            result2.Should().NotBe(result1);
+            evaluations().Should().Be(2);
         }
 
         [Fact]
@@ -149,10 +159,10 @@ namespace RoslynRules.Tests.Execution
             var params1 = new RuleParameter("age", typeof(int), 30);
             var params2 = new RuleParameter("age", typeof(int), 15);
 
-            rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, params1, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(params1);
-            var result2 = rule.Execute(params2);
+            var result1 = rule.RunInWorkflow(params1);
+            var result2 = rule.RunInWorkflow(params2);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeFalse();
@@ -168,18 +178,17 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
+            var evaluations = CountEvaluations(rule);
 
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            rule.Execute(_parameters);
-            rule.Execute(_parameters);
-            rule.Execute(_parameters);
+            rule.RunInWorkflow(_parameters);
+            rule.RunInWorkflow(_parameters);
+            rule.RunInWorkflow(_parameters);
 
-            // Internal cache count should be 1 (same key)
-            // We can't directly access _resultCache.Count from here since it's private
-            // But we can verify behavior: third call should still be cached
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
+            evaluations().Should().Be(1);
         }
 
         [Fact]
@@ -192,15 +201,16 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
+            var evaluations = CountEvaluations(rule);
 
-            rule.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = await rule.ExecuteAsync(_parameters);
-            var result2 = await rule.ExecuteAsync(_parameters);
+            var result1 = await rule.RunInWorkflowAsync(_parameters);
+            var result2 = await rule.RunInWorkflowAsync(_parameters);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
-            result2.Should().Be(result1);
+            evaluations().Should().Be(1);
         }
 
         [Fact]
@@ -223,10 +233,10 @@ namespace RoslynRules.Tests.Execution
             };
 
             parent.ChildRules.Add(child);
-            parent.Compile(_compiler, _parameters, new[] { "RoslynRules.Tests" });
+            parent.CompileInWorkflow(_compiler, _parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = parent.Execute(_parameters);
-            var result2 = parent.Execute(_parameters);
+            var result1 = parent.RunInWorkflow(_parameters);
+            var result2 = parent.RunInWorkflow(_parameters);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
@@ -243,18 +253,20 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
+            var evaluations = CountEvaluations(rule);
 
             var params1 = new RuleParameter("items", typeof(List<string>), new List<string> { "A", "B" });
             var params2 = new RuleParameter("items", typeof(List<string>), new List<string> { "C", "D" });
 
-            rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, params1, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(params1); // should succeed and cache
-            var result2 = rule.Execute(params2); // different contents = different key = re-evaluate
+            var result1 = rule.RunInWorkflow(params1); // should succeed and cache
+            var result2 = rule.RunInWorkflow(params2); // different contents = different key = re-evaluate
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
             // Different cache keys means independent evaluations
+            evaluations().Should().Be(2);
         }
 
         [Fact]
@@ -267,6 +279,7 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true,
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
+            var evaluations = CountEvaluations(rule);
 
             var list1 = new List<string> { "A", "B" };
             var list2 = new List<string> { "A", "B" }; // same contents, different instance
@@ -274,15 +287,15 @@ namespace RoslynRules.Tests.Execution
             var params1 = new RuleParameter("items", typeof(List<string>), list1);
             var params2 = new RuleParameter("items", typeof(List<string>), list2);
 
-            rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, params1, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(params1);
-            var result2 = rule.Execute(params2);
+            var result1 = rule.RunInWorkflow(params1);
+            var result2 = rule.RunInWorkflow(params2);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeTrue();
             // Same contents should produce same cache key = cache hit
-            result2.Should().Be(result1);
+            evaluations().Should().Be(1);
         }
 
         [Fact]
@@ -299,15 +312,15 @@ namespace RoslynRules.Tests.Execution
                 CacheDuration = TimeSpan.FromMinutes(5)
             };
 
-            rule.Compile(_compiler, parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, parameters, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(parameters);
+            var result1 = rule.RunInWorkflow(parameters);
             result1.Success.Should().BeTrue();
 
             // Mutate the same instance so the result should flip. Value-based cache keys must
             // produce a different key and re-evaluate rather than return the stale cached result.
             customer.Age = 10;
-            var result2 = rule.Execute(parameters);
+            var result2 = rule.RunInWorkflow(parameters);
 
             result2.Success.Should().BeFalse("mutating the parameter must invalidate the cached result");
         }
@@ -326,10 +339,10 @@ namespace RoslynRules.Tests.Execution
             var params1 = new RuleParameter("items", typeof(string[]), new[] { "x", "y" });
             var params2 = new RuleParameter("items", typeof(string[]), new[] { "a" });
 
-            rule.Compile(_compiler, params1, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(_compiler, params1, new[] { "RoslynRules.Tests" });
 
-            var result1 = rule.Execute(params1);
-            var result2 = rule.Execute(params2);
+            var result1 = rule.RunInWorkflow(params1);
+            var result2 = rule.RunInWorkflow(params2);
 
             result1.Success.Should().BeTrue();
             result2.Success.Should().BeFalse();

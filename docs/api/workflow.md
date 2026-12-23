@@ -9,7 +9,7 @@ nav_order: 2
 
 # Workflow
 
-Container for top-level rules. Owns compilation, validation, and execution orchestration.
+Container for rules. Rules only run inside a workflow, which compiles, validates and runs them.
 
 ```csharp
 public class Workflow : IRuleEngine
@@ -23,8 +23,8 @@ public class Workflow : IRuleEngine
 |----------|------|-------------|
 | `Id` | `Guid` | Unique identifier |
 | `Description` | `string` | Human-readable purpose |
-| `IsActive` | `bool` | When `false`, entire workflow is skipped |
-| `Rules` | `IList<Rule>` | Top-level rules |
+| `IsActive` | `bool` | When `false`, no rule runs |
+| `Rules` | `IList<Rule>` | Top-level rules. A rule can only be in one workflow; remove it before adding it to another |
 
 ---
 
@@ -39,19 +39,40 @@ workflow.Validate();     // Throws on errors
 workflow.ValidateAll();  // Returns ValidationError[]
 ```
 
-### `Compile(RuleParameter, string[]?, AssemblyReferenceProvider?)`
+### `Execute(Guid ruleId, RuleParameter)` / `ExecuteAsync(Guid ruleId, RuleParameter, CancellationToken = default)`
 
-Compiles all active rules from a single parameter. Uses an internal `ExpressionCompiler`.
+Runs one rule and returns its result.
 
 ```csharp
-// Compile: only the type matters, value can be null
-var compileParam = new RuleParameter("customer", typeof(Customer));
-workflow.Compile(compileParam);
-
-// Execute: a real value is required
-var executeParam = new RuleParameter("customer", typeof(Customer), customer);
-var results = workflow.Execute(executeParam);
+RuleResult result = workflow.Execute(ruleId, parameter);
 ```
+
+- Its child rules run as usual. No other rules run, except the rule it depends on, which runs **first**. If that does not succeed, the requested rule is skipped, as in a full run.
+- If the rule, its parent or the workflow is switched off, nothing runs, and `Success` and `IsActive` are both `false`.
+- Child rules can be run by id too. Their parent is not checked.
+- An id that is not in the workflow throws `RuleNotFoundException`. Ids must be unique across all rules, including child rules.
+
+### `Compile(RuleParameter, ...)`
+
+**Optional.** A run compiles whatever is new or changed. Call `Compile` to find mistakes early, to make the first run faster, or when rules need more than the defaults:
+
+```csharp
+workflow.Compile(
+    new RuleParameter("customer", typeof(Customer)), // only the name and type matter
+    additionalNamespaces: new[] { "MyApp.Models" },
+    referenceProvider: references,   // the assemblies rules can use
+    ruleProvider: provider,          // build-time code; rules it does not cover are compiled
+    compiler: sharedCompiler);       // share compiled rules between workflows
+```
+
+- Throws `RuleCompilationException`, with the rule's id and description, if an active rule does not compile. Rules that are switched off are not compiled.
+- The settings are kept for rules you edit later, until the next call.
+- All runs use the same parameter name and type. Without `Compile`, the first run decides them; call `Compile` to change them.
+- A shared `ExpressionCompiler` belongs to you; the workflow never clears it. It only recognizes a rule again if you also pass the same `AssemblyReferenceProvider` instance.
+
+### `BindCompiled(ICompiledRuleProvider)`
+
+Uses rules that were compiled at build time. See [Native AOT](../aot.md).
 
 ### `Execute(RuleParameter)`
 
@@ -101,6 +122,23 @@ await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize:
 
 ---
 
+## Editing Rules
+
+You can add, remove and edit rules at any time, also while other threads are running the workflow:
+
+```csharp
+rule.Expression = "customer.Age >= 21";
+workflow.Rules.Add(anotherRule);
+
+var results = workflow.Execute(parameter); // compiles what changed, then runs
+```
+
+- Runs in progress finish with the rules they started with.
+- If an edited rule does not compile, the next run throws `RuleCompilationException` and **no rule runs** until it is fixed.
+- To change several rules at once, or to try an edit before using it, build a new `Workflow`, call `Compile` on it, and then replace the old one. [Hot reload](../hot-reload.md) does this for rules files.
+
+---
+
 ## Execution Modes Comparison
 
 | Mode | Use Case | Overhead |
@@ -116,5 +154,4 @@ await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize:
 ## Related
 
 - [Rule](rule.md) — Individual rule API
-- [RuleBatch](rulebatch.md) — Alternative batch execution
 - [IRuleEngine](iruleengine.md) — Abstraction interface

@@ -2,7 +2,9 @@ using Microsoft.Extensions.Logging;
 using RoslynRules.Exceptions;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
+using System.Runtime.Serialization;
+using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace RoslynRules.Models
 {
@@ -10,38 +12,55 @@ namespace RoslynRules.Models
     /// Represents an individual rule within a workflow.
     /// Each rule evaluates an optional boolean Expression, executes an optional Action,
     /// and can contain child rules that must all succeed for the parent to succeed.
-    /// After compilation, rule properties become immutable to ensure thread-safe execution.
+    /// A rule only runs as part of a <see cref="Models.Workflow"/>, which compiles it when needed.
+    /// It can be edited at any time; the next run of the workflow uses the change.
     /// Supports both synchronous and asynchronous expressions.
     /// </summary>
     public sealed partial class Rule
     {
-        // Compiled delegates wrapped for fast invocation (no DynamicInvoke).
-        private CompiledDelegate? _compiledExpression;
-        private CompiledDelegate? _compiledAction;
-        private bool _isCompiled;
+        // The list this rule is in: the rules of a workflow or the child rules of another rule.
+        private RuleList? _owner;
+        private volatile Workflow? _workflow;
+        private readonly RuleList _childRules;
 
-        // Stores the compile-time parameter schema for validation at execution.
-        // A rule takes exactly one parameter; wrap multiple values in a struct/class.
-        private RuleParameter? _compiledParameter;
-
-        // Result cache for memoization.
-        private readonly Execution.RuleCache _resultCache = new();
+        // Result cache of the version of this rule that runs now. Null when nothing is cached.
+        private volatile Execution.RuleCache? _resultCache;
 
         /// <summary>
         /// Initializes a new rule with default values.
         /// </summary>
         public Rule()
         {
+            _childRules = new RuleList(this);
         }
 
         /// <summary>
-        /// Throws if an attempt is made to mutate a property after compilation.
-        /// Ensures thread-safe read-only access post-compile.
+        /// Stores a value that affects how the rule runs, and tells the workflow about the change.
         /// </summary>
-        private void EnsureNotCompiled(string propertyName)
+        private void Set<T>(ref T field, T value)
         {
-            if (_isCompiled)
-                throw new RuleCompilationException($"Cannot modify {propertyName} after rule has been compiled.");
+            if (EqualityComparer<T>.Default.Equals(field, value))
+                return;
+
+            field = value;
+            _workflow?.MarkChanged();
+        }
+
+        internal RuleList? Owner
+        {
+            get => _owner;
+            set => _owner = value;
+        }
+
+        internal RuleList ChildList => _childRules;
+
+        internal bool TryClaim(RuleList list) => Interlocked.CompareExchange(ref _owner, list, null) is null;
+
+        internal void SetWorkflow(Workflow? workflow)
+        {
+            _workflow = workflow;
+            foreach (var child in _childRules.Items)
+                child.SetWorkflow(workflow);
         }
 
         /// <summary>
@@ -56,7 +75,7 @@ namespace RoslynRules.Models
         public RuleVersion Version
         {
             get => _version;
-            set { EnsureNotCompiled(nameof(Version)); _version = value; }
+            set => _version = value;
         }
         private RuleVersion _version = new(1, 0, 0);
 
@@ -71,7 +90,7 @@ namespace RoslynRules.Models
         public DateTime ModifiedAt
         {
             get => _modifiedAt;
-            set { EnsureNotCompiled(nameof(ModifiedAt)); _modifiedAt = value; }
+            set => _modifiedAt = value;
         }
         private DateTime _modifiedAt = DateTime.UtcNow;
 
@@ -81,7 +100,7 @@ namespace RoslynRules.Models
         public string? ModifiedBy
         {
             get => _modifiedBy;
-            set { EnsureNotCompiled(nameof(ModifiedBy)); _modifiedBy = value; }
+            set => _modifiedBy = value;
         }
         private string? _modifiedBy;
 
@@ -89,7 +108,7 @@ namespace RoslynRules.Models
         /// Public constructor for external factory methods.
         /// Preserves the specified ID without generating a new one.
         /// </summary>
-        public Rule(Guid id)
+        public Rule(Guid id) : this()
         {
             Id = id;
         }
@@ -97,7 +116,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Creates a new rule with the specified version.
         /// </summary>
-        public Rule(Guid id, RuleVersion version)
+        public Rule(Guid id, RuleVersion version) : this()
         {
             Id = id;
             _version = version;
@@ -109,7 +128,6 @@ namespace RoslynRules.Models
         /// </summary>
         public void BumpMajorVersion(string? modifiedBy = null)
         {
-            EnsureNotCompiled(nameof(Version));
             _version = _version.IncrementMajor();
             _modifiedAt = DateTime.UtcNow;
             _modifiedBy = modifiedBy;
@@ -121,7 +139,6 @@ namespace RoslynRules.Models
         /// </summary>
         public void BumpMinorVersion(string? modifiedBy = null)
         {
-            EnsureNotCompiled(nameof(Version));
             _version = _version.IncrementMinor();
             _modifiedAt = DateTime.UtcNow;
             _modifiedBy = modifiedBy;
@@ -133,7 +150,6 @@ namespace RoslynRules.Models
         /// </summary>
         public void BumpPatchVersion(string? modifiedBy = null)
         {
-            EnsureNotCompiled(nameof(Version));
             _version = _version.IncrementPatch();
             _modifiedAt = DateTime.UtcNow;
             _modifiedBy = modifiedBy;
@@ -145,7 +161,7 @@ namespace RoslynRules.Models
         public string Description 
         { 
             get => _description;
-            set { EnsureNotCompiled(nameof(Description)); _description = value; }
+            set => _description = value;
         }
         private string _description = string.Empty;
 
@@ -157,7 +173,7 @@ namespace RoslynRules.Models
         public string? DescriptionKey
         {
             get => _descriptionKey;
-            set { EnsureNotCompiled(nameof(DescriptionKey)); _descriptionKey = value; }
+            set => _descriptionKey = value;
         }
         private string? _descriptionKey;
 
@@ -165,6 +181,7 @@ namespace RoslynRules.Models
         /// Optional description provider for localization. Set this to enable
         /// <see cref="GetLocalizedDescription"/> to resolve <see cref="DescriptionKey"/>.
         /// </summary>
+        [JsonIgnore, IgnoreDataMember]
         public IRuleDescriptionProvider? DescriptionProvider { get; set; }
 
         /// <summary>
@@ -173,7 +190,7 @@ namespace RoslynRules.Models
         public bool IsActive 
         { 
             get => _isActive;
-            set { EnsureNotCompiled(nameof(IsActive)); _isActive = value; }
+            set => Set(ref _isActive, value);
         }
         private bool _isActive = true;
 
@@ -184,7 +201,7 @@ namespace RoslynRules.Models
         public int Priority
         {
             get => _priority;
-            set { EnsureNotCompiled(nameof(Priority)); _priority = value; }
+            set => Set(ref _priority, value);
         }
         private int _priority = 0;
 
@@ -196,7 +213,7 @@ namespace RoslynRules.Models
         public string Expression 
         { 
             get => _expression;
-            set { EnsureNotCompiled(nameof(Expression)); _expression = value; }
+            set => Set(ref _expression, value);
         }
         private string _expression = string.Empty;
 
@@ -208,37 +225,36 @@ namespace RoslynRules.Models
         public string Action 
         { 
             get => _action;
-            set { EnsureNotCompiled(nameof(Action)); _action = value; }
+            set => Set(ref _action, value);
         }
         private string _action = string.Empty;
 
         /// <summary>
-        /// Foreign key referencing the parent workflow.
+        /// Id of the workflow this rule belongs to. Follows <see cref="Workflow"/> once the rule is in a
+        /// workflow; a value set by hand is only used until then.
         /// </summary>
-        public Guid? WorkflowId 
-        { 
-            get => _workflowId;
-            set { EnsureNotCompiled(nameof(WorkflowId)); _workflowId = value; }
+        public Guid? WorkflowId
+        {
+            get => _workflow?.Id ?? _workflowId;
+            set => _workflowId = value;
         }
         private Guid? _workflowId;
 
         /// <summary>
-        /// Navigation property to the parent workflow.
+        /// The workflow this rule belongs to, directly or as a child rule. Set automatically when the rule
+        /// is added to a workflow. A rule can only be in one workflow at a time.
         /// </summary>
-        public Workflow? Workflow 
-        { 
-            get => _workflow;
-            set { EnsureNotCompiled(nameof(Workflow)); _workflow = value; }
-        }
-        private Workflow? _workflow;
-        
+        [JsonIgnore, IgnoreDataMember]
+        public Workflow? Workflow => _workflow;
+
         /// <summary>
-        /// Foreign key referencing the parent rule.
+        /// Id of the parent rule. Follows <see cref="ParentRule"/> once this is a child rule; a value set by
+        /// hand is only used until then.
         /// </summary>
-        public Guid? ParentRuleId 
-        { 
-            get => _parentRuleId;
-            set { EnsureNotCompiled(nameof(ParentRuleId)); _parentRuleId = value; }
+        public Guid? ParentRuleId
+        {
+            get => ParentRule?.Id ?? _parentRuleId;
+            set => _parentRuleId = value;
         }
         private Guid? _parentRuleId;
 
@@ -249,7 +265,7 @@ namespace RoslynRules.Models
         public TimeSpan? Timeout
         {
             get => _timeout;
-            set { EnsureNotCompiled(nameof(Timeout)); _timeout = value; }
+            set => Set(ref _timeout, value);
         }
         private TimeSpan? _timeout;
 
@@ -261,19 +277,16 @@ namespace RoslynRules.Models
         public TimeSpan? CacheDuration
         {
             get => _cacheDuration;
-            set { EnsureNotCompiled(nameof(CacheDuration)); _cacheDuration = value; }
+            set => Set(ref _cacheDuration, value);
         }
         private TimeSpan? _cacheDuration;
 
         /// <summary>
-        /// Navigation property to the parent rule.
+        /// The rule this is a child of, or null. Set automatically when the rule is added to
+        /// <see cref="ChildRules"/>.
         /// </summary>
-        public Rule? ParentRule 
-        { 
-            get => _parentRule;
-            set { EnsureNotCompiled(nameof(ParentRule)); _parentRule = value; }
-        }
-        private Rule? _parentRule;
+        [JsonIgnore, IgnoreDataMember]
+        public Rule? ParentRule => _owner?.Parent;
 
         /// <summary>
         /// Child rules that must all succeed for this parent rule to succeed.
@@ -282,9 +295,12 @@ namespace RoslynRules.Models
         public IList<Rule> ChildRules 
         { 
             get => _childRules;
-            set { EnsureNotCompiled(nameof(ChildRules)); _childRules = value; }
+            set
+            {
+                if (!ReferenceEquals(value, _childRules))
+                    _childRules.ReplaceWith(value);
+            }
         }
-        private IList<Rule> _childRules = new List<Rule>();
 
         /// <summary>
         /// Foreign key referencing another rule that this rule depends on.
@@ -295,7 +311,7 @@ namespace RoslynRules.Models
         public Guid? DependsOnRuleId
         {
             get => _dependsOnRuleId;
-            set { EnsureNotCompiled(nameof(DependsOnRuleId)); _dependsOnRuleId = value; }
+            set => Set(ref _dependsOnRuleId, value);
         }
         private Guid? _dependsOnRuleId;
 
@@ -305,7 +321,7 @@ namespace RoslynRules.Models
         public Rule? DependsOnRule
         {
             get => _dependsOnRule;
-            set { EnsureNotCompiled(nameof(DependsOnRule)); _dependsOnRule = value; }
+            set => _dependsOnRule = value;
         }
         private Rule? _dependsOnRule;
 
@@ -313,12 +329,14 @@ namespace RoslynRules.Models
         /// Optional logger for observing rule execution.
         /// Set this to any ILogger implementation (Serilog, NLog, etc.).
         /// </summary>
+        [JsonIgnore, IgnoreDataMember]
         public ILogger? Logger { get; set; }
 
         /// <summary>
         /// Execution metrics for this rule: eval count, average time, failure rate, last execution.
         /// Updated atomically during execution. Access is thread-safe.
         /// </summary>
+        [JsonIgnore, IgnoreDataMember]
         public RuleMetrics Metrics => new RuleMetrics(_metrics.EvalCount, _metrics.FailureCount, _metrics.TotalTicks, _metrics.LastExecuted?.Ticks ?? 0);
 
         /// <summary>
@@ -328,10 +346,14 @@ namespace RoslynRules.Models
         /// </summary>
         public void ClearCache()
         {
-            _resultCache.Clear();
+            _resultCache?.Clear();
             _metrics.Reset();
         }
         private RuleMetrics _metrics;
+
+        internal void RecordMetrics(long elapsedTicks, bool failed) => _metrics.Record(elapsedTicks, failed);
+
+        internal void UseCache(Execution.RuleCache? cache) => _resultCache = cache;
 
         /// <summary>
         /// Returns a localized description of the rule.

@@ -1,6 +1,7 @@
 using RoslynRules.Json;
 using RoslynRules.Models;
 using RoslynRules.Templates;
+using RoslynRules.Tests;
 using FluentAssertions;
 using System;
 using System.Collections.Generic;
@@ -90,8 +91,9 @@ public class DemoIntegrationTests
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), new DemoTestCustomer { Age = 25 });
 
-        var rule = template.Instantiate(values, Compiler, compileParam, Array.Empty<string>(), ReferenceProvider);
-        var result = rule.Execute(param);
+        var rule = template.Instantiate(values);
+        rule.CompileInWorkflow(Compiler, compileParam, null, ReferenceProvider);
+        var result = rule.RunInWorkflow(param);
 
         result.Success.Should().BeTrue();
         rule.Description.Should().Be("Age threshold check");
@@ -111,20 +113,21 @@ public class DemoIntegrationTests
         var compileParam = new RuleParameter("customer", typeof(DemoTestCustomer));
         var param = new RuleParameter("customer", typeof(DemoTestCustomer), new DemoTestCustomer { Age = 18 });
 
-        var rule = template.Instantiate(values, Compiler, compileParam, Array.Empty<string>(), ReferenceProvider);
-        var result = rule.Execute(param);
+        var rule = template.Instantiate(values);
+        rule.CompileInWorkflow(Compiler, compileParam, null, ReferenceProvider);
+        var result = rule.RunInWorkflow(param);
 
         result.Success.Should().BeFalse();
     }
 
-    // ==================== WORKFLOW VS RULE BATCH ====================
+    // ==================== SEQUENTIAL VS PARALLEL ====================
 
     [Fact]
-    public void WorkflowVsRuleBatch_SequentialAndParallel_ReturnSameResults()
+    public void SequentialAndParallel_ReturnSameResults()
     {
         var wf = new Workflow
         {
-            Description = "Batch comparison",
+            Description = "Execution comparison",
             Rules = new List<Rule>
             {
                 new() { Description = "Rule 1", Expression = "customer.Age >= 18" },
@@ -152,11 +155,11 @@ public class DemoIntegrationTests
     }
 
     [Fact]
-    public void WorkflowVsRuleBatch_AllRulesPass_WithValidCustomer()
+    public void Workflow_AllRulesPass_WithValidCustomer()
     {
         var wf = new Workflow
         {
-            Description = "Batch comparison",
+            Description = "Execution comparison",
             Rules = new List<Rule>
             {
                 new() { Description = "Rule 1", Expression = "customer.Age >= 18" },
@@ -190,11 +193,11 @@ public class DemoIntegrationTests
         };
 
         var compileParam = new RuleParameter("order", typeof(PurchaseRequest));
-        rule.Compile(Compiler, compileParam, null, ReferenceProvider);
+        rule.CompileInWorkflow(Compiler, compileParam, null, ReferenceProvider);
 
         var executeParam = new RuleParameter("order", typeof(PurchaseRequest),
             new PurchaseRequest { Price = 9.99m, Quantity = 5 });
-        var result = rule.Execute(executeParam);
+        var result = rule.RunInWorkflow(executeParam);
 
         result.Success.Should().BeTrue();
     }
@@ -210,13 +213,13 @@ public class DemoIntegrationTests
         };
 
         var compileParam = new RuleParameter("order", typeof(PurchaseRequest));
-        rule.Compile(Compiler, compileParam, null, ReferenceProvider);
+        rule.CompileInWorkflow(Compiler, compileParam, null, ReferenceProvider);
 
         // Executing with a parameter whose name does not match the compiled parameter must throw.
         var wrongName = new RuleParameter("cart", typeof(PurchaseRequest),
             new PurchaseRequest { Price = 5.00m, Quantity = 1 });
 
-        Action act = () => rule.Execute(wrongName);
+        Action act = () => rule.RunInWorkflow(wrongName);
         act.Should().Throw<RoslynRules.Exceptions.RuleValidationException>();
     }
 

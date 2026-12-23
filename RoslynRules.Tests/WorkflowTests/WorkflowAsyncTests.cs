@@ -148,21 +148,6 @@ namespace RoslynRules.Tests.WorkflowTests
             act.Should().Throw<WorkflowException>();
         }
 
-        [Fact]
-        public void Execute_NotCompiledException_Throws()
-        {
-            var workflow = new Workflow
-            {
-                Rules =
-                {
-                    new Rule { Description = "Rule", Expression = "true", IsActive = true }
-                }
-            };
-            // Don't compile - force iteration to trigger the exception
-            var act = () => workflow.Execute(_parameters).ToList();
-            act.Should().Throw<NotCompiledException>();
-        }
-
         private const string Await200Ms = "await System.Threading.Tasks.Task.Delay(200).ContinueWith(_ => true)";
 
         [Fact]
@@ -197,9 +182,9 @@ namespace RoslynRules.Tests.WorkflowTests
                 Expression = "await System.Threading.Tasks.Task.Delay(5000).ContinueWith(_ => true)",
                 Timeout = TimeSpan.FromMilliseconds(30)
             };
-            rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), x);
+            rule.CompileInWorkflow(new global::RoslynRules.Compiler.ExpressionCompiler(), x);
 
-            await FluentActions.Awaiting(() => rule.ExecuteAsync(x))
+            await FluentActions.Awaiting(() => rule.RunInWorkflowAsync(x))
                 .Should().ThrowAsync<global::RoslynRules.Exceptions.RuleTimeoutException>();
         }
     }

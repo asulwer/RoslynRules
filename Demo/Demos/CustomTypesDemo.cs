@@ -14,11 +14,12 @@ public static class CustomTypesDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { rule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var bigSpender = DemoRunner.Customers.First(c => c.Orders.Any(o => o.Total > 200));
         var param = new RuleParameter("customer", typeof(Customer), bigSpender);
-        var result = rule.Execute(param);
+        var result = workflow.Execute(rule.Id, param);
         DemoRunner.PrintResult(result, $"Big spender check ({bigSpender.Name})");
 
         return Task.CompletedTask;

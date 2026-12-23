@@ -6,7 +6,7 @@ compilation** and no reflection.
 
 It gathers rule definitions from three front-ends and produces a single
 `RoslynRules.Generated.CompiledRuleProvider : ICompiledRuleProvider`, which you hand to
-`Workflow.BindCompiled(...)` / `Rule.BindCompiled(...)` in place of `Compile(...)`:
+`Workflow.BindCompiled(...)` in place of `Compile(...)`, or to `Compile(...)` itself to have the rest compiled at runtime:
 
 1. **Assembly attributes** — `[assembly: CompiledRule(id, parameterName, parameterType, expression)]`
 2. **Partial rules class** — a `[RoslynRulesClass]` partial class with `[Rule]` partial methods

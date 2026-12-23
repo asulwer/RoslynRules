@@ -86,15 +86,14 @@ namespace RoslynRules.Tests.Core
         }
 
         [Fact]
-        public void Validate_CircularReference_ThrowsInvalidOperationException()
+        public void AddChild_CircularReference_Throws()
         {
             var ruleA = new Rule { Description = "A", Expression = "true", IsActive = true };
             var ruleB = new Rule { Description = "B", Expression = "true", IsActive = true };
 
             ruleA.ChildRules.Add(ruleB);
-            ruleB.ChildRules.Add(ruleA); // Circular!
 
-            var act = () => ruleA.Validate();
+            var act = () => ruleB.ChildRules.Add(ruleA); // Circular!
             act.Should().Throw<RoslynRules.Exceptions.RuleValidationException>()
                 .WithMessage("*Circular child rule reference*");
         }

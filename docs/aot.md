@@ -33,8 +33,18 @@ workflow.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider()); // no R
 var result = workflow.Execute(new RuleParameter("c", typeof(Customer), customer)).First();
 ```
 
-`BindCompiled` sets the same compiled delegates `Compile` would, then locks the rule. It is **not**
-gated by AOT detection, so the same code runs identically on JIT and AOT.
+`BindCompiled` works on JIT and AOT. Rules without matching build-time code are compiled on the next
+run under JIT, and throw `AotCompatibilityException` under AOT. To bind and compile in one step, pass
+the provider to `Compile`: `workflow.Compile(parameter, ruleProvider: provider)`.
+
+### Edited rules
+
+The generated code remembers the text it was built from. If a rule's `Expression` or `Action` is
+different at runtime, for example because it was edited in a database, the old code is not used: the
+rule is compiled under JIT and throws under AOT.
+
+If you write your own `ICompiledRuleProvider`, set `ExpressionText` and `ActionText` on the binding to
+get the same check. Without them your provider is trusted, until the rule is edited in memory.
 
 ### Why `Id` matters
 
@@ -116,8 +126,8 @@ var workflow = JsonRuleLoader.LoadWorkflowFromFile("eligibility.json", useAot: t
 workflow.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());
 ```
 
-The expressions that run are the ones compiled into the application. Editing the file changes nothing
-until you rebuild.
+If the file is changed after the build, rules whose text differs are treated as
+[edited rules](#edited-rules).
 
 ## Async rules
 
@@ -146,7 +156,7 @@ gate.
 
 ## Caveat
 
-Do not call `Compile(...)`, `CompiledWorkflow.Compile(...)`, `SnapshotManager.CompileAndSnapshot/`
+Do not call `Compile(...)` without a provider, `SnapshotManager.CompileAndSnapshot/`
 `RestoreAndCompile(...)`, or the instance `Rule.ValidateSemantics(...)` on the AOT path — those
 require Roslyn and throw `AotCompatibilityException` when dynamic code is unavailable. Use
 `BindCompiled` and the generator instead. Structural APIs (building rules, `Validate()`, execution)

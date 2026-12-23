@@ -31,8 +31,8 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.RunInWorkflow(_parameters);
 
             logger.EventIds.Should().ContainSingle();
             logger.EventIds[0].Id.Should().Be(1001); // RuleSkipped
@@ -52,8 +52,8 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.RunInWorkflow(_parameters);
 
             logger.EventIds[0].Id.Should().Be(1003); // RuleFailed
             logger.LogMessages[0].Should().Contain("[FAIL]");
@@ -72,8 +72,8 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.RunInWorkflow(_parameters);
 
             logger.EventIds[0].Id.Should().Be(1004); // RuleError
             logger.LogMessages[0].Should().Contain("[ERROR]");
@@ -92,8 +92,8 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
-            rule.Execute(_parameters);
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.RunInWorkflow(_parameters);
 
             logger.EventIds[0].Id.Should().Be(1002); // RulePassed
             logger.LogMessages[0].Should().Contain("[PASS]");
@@ -111,9 +111,9 @@ namespace RoslynRules.Tests.Execution
             };
 
             var compiler = new global::RoslynRules.Compiler.ExpressionCompiler();
-            rule.Compile(compiler, _parameters, new[] { "RoslynRules.Tests" });
+            rule.CompileInWorkflow(compiler, _parameters, new[] { "RoslynRules.Tests" });
             
-            var act = () => rule.Execute(_parameters);
+            var act = () => rule.RunInWorkflow(_parameters);
             act.Should().NotThrow();
         }
     }

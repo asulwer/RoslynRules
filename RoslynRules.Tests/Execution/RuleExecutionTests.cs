@@ -29,9 +29,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, _parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
             result.Success.Should().BeTrue();
         }
@@ -46,15 +46,15 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, _parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
             result.Success.Should().BeFalse();
         }
 
         [Fact]
-        public void Execute_InactiveRule_ReturnsTrue()
+        public void Execute_InactiveRule_DoesNotSucceed()
         {
             var rule = new Rule
             {
@@ -63,12 +63,12 @@ namespace RoslynRules.Tests.Execution
                 IsActive = false
             };
 
-                        rule.Compile(_compiler, _parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
-            // Inactive rules return true (skip)
-            result.Success.Should().BeTrue();
+            result.Success.Should().BeFalse();
+            result.IsActive.Should().BeFalse();
         }
 
         [Fact]
@@ -85,9 +85,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             };
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
             customer.IsAdult.Should().BeTrue();
@@ -112,9 +112,9 @@ namespace RoslynRules.Tests.Execution
 
             parent.ChildRules.Add(child);
 
-                        parent.Compile(_compiler, _parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeFalse();
         }
@@ -138,9 +138,9 @@ namespace RoslynRules.Tests.Execution
 
             parent.ChildRules.Add(child);
 
-                        parent.Compile(_compiler, _parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeTrue();
         }
@@ -159,27 +159,13 @@ namespace RoslynRules.Tests.Execution
             var parameters = new RuleParameter("p", typeof(IntPair), new IntPair { A = 1, B = 2 });
 
             // Act - should not throw
-            rule.Compile(_compiler, parameters, _namespaces);
+            rule.CompileInWorkflow(_compiler, parameters, _namespaces);
             
             // Assert - rule should be executable (no exception = compiled successfully)
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
             result.Success.Should().BeTrue();
         }
 
-        [Fact]
-        public void Execute_NotCompiled_ThrowsNotCompiledException()
-        {
-            var rule = new Rule
-            {
-                Description = "Not compiled",
-                Expression = "customer.Age > 18",
-                IsActive = true
-            };
-
-            var act = () => rule.Execute(_parameters);
-            act.Should().Throw<RoslynRules.Exceptions.NotCompiledException>()
-                .WithMessage("*must be compiled before execution*");
-        }
         [Fact]
         public void Execute_ParameterNameMismatch_ThrowsInvalidOperationException()
         {
@@ -193,9 +179,9 @@ namespace RoslynRules.Tests.Execution
             var compileParams = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             var executeParams = new RuleParameter("cust", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
 
-                        rule.Compile(_compiler, compileParams, _namespaces);
+                        rule.CompileInWorkflow(_compiler, compileParams, _namespaces);
 
-            var act = () => rule.Execute(executeParams);
+            var act = () => rule.RunInWorkflow(executeParams);
             act.Should().Throw<RoslynRules.Exceptions.RuleValidationException>()
                 .WithMessage("*Expected parameter name 'customer'*")
                 .WithMessage("*but received 'cust'*");
@@ -214,9 +200,9 @@ namespace RoslynRules.Tests.Execution
             var compileParams = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
             var executeParams = new RuleParameter("customer", typeof(string), "not a customer");
 
-                        rule.Compile(_compiler, compileParams, _namespaces);
+                        rule.CompileInWorkflow(_compiler, compileParams, _namespaces);
 
-            var act = () => rule.Execute(executeParams);
+            var act = () => rule.RunInWorkflow(executeParams);
             act.Should().Throw<RoslynRules.Exceptions.RuleValidationException>()
                 .WithMessage("*Expected type 'TestCustomer'*")
                 .WithMessage("*but received 'String'*");
@@ -234,9 +220,9 @@ namespace RoslynRules.Tests.Execution
 
             var parameters = new RuleParameter("customer", typeof(TestCustomer), new TestCustomer { Age = 25, Name = "Alice" });
 
-                        rule.Compile(_compiler, parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, parameters, _namespaces);
 
-            var result = rule.Execute(parameters);
+            var result = rule.RunInWorkflow(parameters);
 
             result.Success.Should().BeTrue();
         }

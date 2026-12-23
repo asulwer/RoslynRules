@@ -221,22 +221,6 @@ var results = await workflow.ExecuteParallelAsync(parameters, cts.Token);
 // Otherwise, all 50 results are available
 ```
 
-### Combining with RuleBatch
-
-```csharp
-var batch = new RuleBatch()
-    .AddRules(GetHealthCheckRules());
-
-batch.Compile(parameters);
-
-using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-
-var results = await batch.EvaluateParallelAsync(parameters, cts.Token);
-
-var healthyCount = results.Count(r => r.Success);
-Console.WriteLine($"{healthyCount}/{results.Length} services healthy");
-```
-
 ## Performance Considerations
 
 | Mode | Memory | Latency | Use Case |
@@ -257,4 +241,3 @@ Console.WriteLine($"{healthyCount}/{results.Length} services healthy");
 
 - [API Reference: Workflow](../api-reference.md#workflow)
 - [Performance Tuning](../performance.md)
-- [RuleBatch in Examples](index.md#batch-evaluation-10-rules)

@@ -32,8 +32,8 @@ namespace RoslynRules.Tests.Execution
             };
 
             // Currently compiles — this test documents that file system access is possible
-            rule.Compile(_compiler, _compileParams);
-            var result = rule.Execute(_executeParams);
+            rule.CompileInWorkflow(_compiler, _compileParams);
+            var result = rule.RunInWorkflow(_executeParams);
 
             // Should not throw — currently allowed
             Assert.True(result.Success || result.Exception == null);

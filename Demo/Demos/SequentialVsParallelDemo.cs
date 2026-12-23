@@ -4,13 +4,13 @@ using System.Diagnostics;
 
 namespace Demo.Demos;
 
-public static class WorkflowVsRuleBatchDemo
+public static class SequentialVsParallelDemo
 {
     public static Task Run()
     {
         var wf = new Workflow
         {
-            Description = "Batch comparison",
+            Description = "Execution comparison",
             Rules = new List<Rule>
             {
                 new Rule { Description = "Rule 1", Expression = "customer.Age >= 18" },

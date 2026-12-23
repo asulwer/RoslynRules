@@ -34,9 +34,7 @@ Complete reference for all RoslynRules public APIs, organized by component.
     <tr><th>Class</th><th>Purpose</th></tr>
   </thead>
   <tbody>
-    <tr><td><a href="api/rulecontext.html">RuleContext</a></td><td>Access dependency rule results during execution</td></tr>
     <tr><td><a href="api/iruleengine.html">IRuleEngine</a></td><td>Abstraction for DI and mocking</td></tr>
-    <tr><td><a href="api/rulebatch.html">RuleBatch</a></td><td>Batch evaluation for 10+ rules</td></tr>
     <tr><td><a href="api/graph-algorithms.html">GraphAlgorithms</a></td><td>Topological sort for dependency resolution</td></tr>
   </tbody>
 </table>

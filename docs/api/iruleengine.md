@@ -21,7 +21,9 @@ public interface IRuleEngine
 
 | Method | Returns | Use Case |
 |--------|---------|----------|
-| `Compile(parameter, namespaces?)` | `void` | One-time compilation |
+| `Compile(parameter, ...)` | `void` | Optional: compile before the first run |
+| `Execute(ruleId, parameter)` | `RuleResult` | Run one rule |
+| `ExecuteAsync(ruleId, parameter, ct)` | `Task<RuleResult>` | Run one rule, async |
 | `Execute(parameter)` | `IEnumerable<RuleResult>` | Sequential execution |
 | `ExecuteAsync(parameter, ct)` | `IAsyncEnumerable<RuleResult>` | Streaming async |
 | `ExecuteParallel(parameter)` | `RuleResult[]` | CPU-bound parallel |
@@ -29,7 +31,7 @@ public interface IRuleEngine
 | `Validate()` | `void` | Pre-compile validation (throws) |
 | `ValidateAll()` | `ValidationError[]` | Pre-compile validation (returns) |
 
-Every method takes a single `RuleParameter`. Wrap multiple values in a struct or class.
+Every method that compiles or runs rules takes a single `RuleParameter`. Wrap multiple values in a struct or class.
 
 ---
 
@@ -37,8 +39,6 @@ Every method takes a single `RuleParameter`. Wrap multiple values in a struct or
 
 ```csharp
 services.AddSingleton<IRuleEngine, Workflow>();
-// Or
-services.AddSingleton<IRuleEngine, RuleBatch>();
 ```
 
 ---
@@ -55,16 +55,6 @@ var service = new MyService(mock.Object);
 
 ---
 
-## Implementations
-
-| Class | When to Use |
-|-------|-------------|
-| `Workflow` | General-purpose rule container |
-| `RuleBatch` | 10+ rules with shared compilation context |
-
----
-
 ## Related
 
-- [Workflow](workflow.md) — Default implementation
-- [RuleBatch](rulebatch.md) — Batch implementation
+- [Workflow](workflow.md) — The implementation

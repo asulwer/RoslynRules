@@ -18,8 +18,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsNotNull("name");
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -28,8 +28,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsNotNull("name");
             var param = new RuleParameter("name", typeof(string), null);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -38,8 +38,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsNotNullOrEmpty("name");
             var param = new RuleParameter("name", typeof(string), "");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -48,8 +48,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsNotNullOrWhiteSpace("name");
             var param = new RuleParameter("name", typeof(string), "   ");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -58,8 +58,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsNotEmpty("items");
             var param = new RuleParameter("items", typeof(List<int>), new List<int> { 1, 2, 3 });
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -68,8 +68,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsEmpty("items");
             var param = new RuleParameter("items", typeof(List<int>), new List<int>());
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -80,8 +80,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.GreaterThan("age", 18);
             var param = new RuleParameter("age", typeof(int), 25);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -90,8 +90,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.GreaterThan("age", 18);
             var param = new RuleParameter("age", typeof(int), 15);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -100,8 +100,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.GreaterThanOrEqual("age", 18);
             var param = new RuleParameter("age", typeof(int), 18);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -110,8 +110,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.LessThan("age", 18);
             var param = new RuleParameter("age", typeof(int), 15);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -120,8 +120,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.InRange("age", 18, 65);
             var param = new RuleParameter("age", typeof(int), 30);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -130,8 +130,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.InRange("age", 18, 65);
             var param = new RuleParameter("age", typeof(int), 100);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -140,8 +140,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.Equals("status", "active");
             var param = new RuleParameter("status", typeof(string), "active");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -150,8 +150,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.NotEquals("status", "deleted");
             var param = new RuleParameter("status", typeof(string), "active");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -162,8 +162,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.MatchesRegex("email", "^[^@]+@[^@]+\\.[^@]+$");
             var param = new RuleParameter("email", typeof(string), "test@example.com");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -172,8 +172,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.MatchesRegex("email", "^[^@]+@[^@]+\\.[^@]+$");
             var param = new RuleParameter("email", typeof(string), "not-an-email");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -182,8 +182,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.Contains("name", "Ali");
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -192,8 +192,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.StartsWith("name", "Ali");
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -202,8 +202,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.EndsWith("name", "ce");
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -212,8 +212,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.HasLength("name", 5);
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -222,8 +222,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.HasMinLength("name", 10);
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -232,8 +232,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.HasMaxLength("name", 3);
             var param = new RuleParameter("name", typeof(string), "Alice");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 
@@ -244,8 +244,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.CountEquals("items", 3);
             var param = new RuleParameter("items", typeof(List<int>), new List<int> { 1, 2, 3 });
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -254,8 +254,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.Contains("items", 2);
             var param = new RuleParameter("items", typeof(List<int>), new List<int> { 1, 2, 3 });
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -266,8 +266,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsTrue("flag");
             var param = new RuleParameter("flag", typeof(bool), true);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -276,8 +276,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsFalse("flag");
             var param = new RuleParameter("flag", typeof(bool), false);
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -286,8 +286,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsOfType<string>("value");
             var param = new RuleParameter("value", typeof(object), "hello");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.True(result.Success);
         }
 
@@ -296,8 +296,8 @@ namespace RoslynRules.Tests.Execution
         {
             var rule = RulePredicates.IsOfType<int>("value");
             var param = new RuleParameter("value", typeof(object), "hello");
-            rule.Compile(_compiler, param);
-            var result = rule.Execute(param);
+            rule.CompileInWorkflow(_compiler, param);
+            var result = rule.RunInWorkflow(param);
             Assert.False(result.Success);
         }
 

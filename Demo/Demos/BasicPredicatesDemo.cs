@@ -18,14 +18,15 @@ public static class BasicPredicatesDemo
 
         // Compile once, execute multiple times
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { rule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var param = new RuleParameter("customer", typeof(Customer), adult);
-        var result = rule.Execute(param);
+        var result = workflow.Execute(rule.Id, param);
         DemoRunner.PrintResult(result, "Adult customer check");
 
         param = new RuleParameter("customer", typeof(Customer), minor);
-        result = rule.Execute(param);
+        result = workflow.Execute(rule.Id, param);
         DemoRunner.PrintResult(result, "Minor customer check");
 
         // Regex email validation
@@ -34,10 +35,10 @@ public static class BasicPredicatesDemo
             Description = "Valid email",
             Expression = "System.Text.RegularExpressions.Regex.IsMatch(customer.Email, \"^[^@]+@[^@]+\\\\.[^@]+$\")"
         };
-        emailRule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Rules.Add(emailRule); // compiled by the next run
 
         param = new RuleParameter("customer", typeof(Customer), adult);
-        result = emailRule.Execute(param);
+        result = workflow.Execute(emailRule.Id, param);
         DemoRunner.PrintResult(result, "Email format check");
 
         return Task.CompletedTask;

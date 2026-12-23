@@ -307,65 +307,6 @@ namespace RoslynRules.Tests.Execution
             chunks[1][0].RuleDescription.Should().Be("Low");
         }
 
-        // ==================== RuleBatch IAsyncEnumerable ====================
-
-        [Fact]
-        public async Task RuleBatch_EvaluateAsync_StreamsResults()
-        {
-            var batch = new Batch.RuleBatch()
-                .AddRule(new Rule { Description = "R1", Expression = "customer.Age >= 18", IsActive = true })
-                .AddRule(new Rule { Description = "R2", Expression = "customer.Age >= 0", IsActive = true });
-
-            batch.Compile(_parameters);
-
-            var results = new List<RuleResult>();
-            await foreach (var result in batch.EvaluateAsync(_parameters, TestContext.Current.CancellationToken))
-            {
-                results.Add(result);
-            }
-
-            results.Should().HaveCount(2);
-            results.All(r => r.Success).Should().BeTrue();
-        }
-
-        [Fact]
-        public async Task RuleBatch_EvaluateAsync_WithCancellation_ThrowsOperationCanceledException()
-        {
-            var batch = new Batch.RuleBatch()
-                .AddRule(new Rule { Description = "R1", Expression = "true", IsActive = true })
-                .AddRule(new Rule { Description = "R2", Expression = "true", IsActive = true });
-
-            batch.Compile(_parameters);
-
-            var cts = new CancellationTokenSource();
-            cts.Cancel();
-
-            var act = async () =>
-            {
-                await foreach (var _ in batch.EvaluateAsync(_parameters, cts.Token))
-                {
-                }
-            };
-
-            await act.Should().ThrowAsync<OperationCanceledException>();
-        }
-
-        [Fact]
-        public async Task RuleBatch_EvaluateParallelAsync_WithCancellation_ThrowsOperationCanceledException()
-        {
-            var batch = new Batch.RuleBatch()
-                .AddRule(new Rule { Description = "R1", Expression = "customer.Age >= 0", IsActive = true })
-                .AddRule(new Rule { Description = "R2", Expression = "customer.Age >= 0", IsActive = true });
-
-            batch.Compile(_parameters);
-
-            var cts = new CancellationTokenSource();
-            cts.Cancel(); // Cancel immediately before execution
-
-            var act = () => batch.EvaluateParallelAsync(_parameters, cts.Token);
-            await act.Should().ThrowAsync<OperationCanceledException>();
-        }
-
         // ==================== Inactive Workflow ====================
 
         [Fact]

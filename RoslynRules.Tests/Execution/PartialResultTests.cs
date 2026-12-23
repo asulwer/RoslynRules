@@ -41,9 +41,9 @@ namespace RoslynRules.Tests.Execution
 
             parent.ChildRules.Add(child);
 
-                        parent.Compile(_compiler, _parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeFalse();
             result.RuleId.Should().Be(parent.Id);
@@ -75,9 +75,9 @@ namespace RoslynRules.Tests.Execution
 
             parent.ChildRules.Add(child);
 
-                        parent.Compile(_compiler, _parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeTrue();
             result.ChildResults.Should().HaveCount(1);
@@ -111,9 +111,9 @@ namespace RoslynRules.Tests.Execution
             parent.ChildRules.Add(child1);
             parent.ChildRules.Add(child2);
 
-                        parent.Compile(_compiler, _parameters, _namespaces);
+                        parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeFalse();
             
@@ -149,9 +149,9 @@ namespace RoslynRules.Tests.Execution
                 IsActive = true
             });
 
-            parent.Compile(_compiler, _parameters, _namespaces);
+            parent.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = parent.Execute(_parameters);
+            var result = parent.RunInWorkflow(_parameters);
 
             result.Success.Should().BeTrue();
 
@@ -170,11 +170,11 @@ namespace RoslynRules.Tests.Execution
                 IsActive = false
             };
 
-                        rule.Compile(_compiler, _parameters, _namespaces);
+                        rule.CompileInWorkflow(_compiler, _parameters, _namespaces);
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
 
-            result.Success.Should().BeTrue(); // Inactive = skipped = success
+            result.Success.Should().BeFalse(); // Nothing ran
             result.IsActive.Should().BeFalse();
             result.RuleDescription.Should().Be("Inactive rule");
         }

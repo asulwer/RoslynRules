@@ -56,7 +56,7 @@ This catches:
 
 ### 3. Full Compilation
 
-When you call `Workflow.Compile()`, the workflow compiles each of its rules. For every
+On the first run, or when you call `Workflow.Compile()`, the workflow compiles each of its rules. Later runs compile only rules that changed. For every
 rule, RoslynRules:
 
 1. **Builds a delegate signature** from your single parameter type:
@@ -169,7 +169,7 @@ Rule B (check) ────┘
 
 1. **Topological sort** (Kahn's algorithm) determines execution order
 2. Dependencies execute before dependent rules
-3. Results are stored in `RuleContext` for downstream access
+3. The result decides whether the rules that depend on it run or are skipped
 4. Cycles are detected at `Validate()` time
 
 ---
@@ -196,10 +196,9 @@ var rule = new Rule {
 | Component | Strategy |
 |-----------|----------|
 | `ExpressionCompiler` | ConcurrentDictionary cache, lock-free reads |
-| `Workflow.Execute()` | Rule-level parallel, result collection synchronized |
-| `Rule.Execute()` | Immutable after `Compile()`, no locks needed |
+| Running a workflow | Uses an unchangeable compiled version, no locks needed |
+| Editing rules | The next run makes a new compiled version; runs in progress keep theirs |
 | `RuleCache` | ConcurrentDictionary + Interlocked metrics |
-| `RuleContext` | ConcurrentDictionary for result storage |
 
 ---
 

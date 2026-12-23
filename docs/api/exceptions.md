@@ -22,13 +22,14 @@ public abstract class RulesException : Exception
 | Exception | When Thrown |
 |-----------|-------------|
 | `RuleValidationException` | Rule has no Expression, Action, or active children |
-| `CircularReferenceException` | Circular reference in the child rule tree (extends `RuleValidationException`) |
+| `CircularReferenceException` | A rule was added below itself, or rules depend on each other in a circle (extends `RuleValidationException`) |
 | `SyntaxErrorException` | Invalid C# syntax in expression or action (extends `RuleValidationException`) |
-| `RuleCompilationException` | Roslyn compilation failure |
-| `NotCompiledException` | `Execute` called before `Compile` (extends `RuleCompilationException`) |
+| `RuleCompilationException` | A rule does not compile. `RuleId` says which one |
+| `NotCompiledException` | A rule without an Expression, Action or child rules was run (extends `RuleCompilationException`) |
+| `RuleNotFoundException` | The workflow has no rule with the id passed to `Execute` |
 | `RuleTimeoutException` | Rule exceeded configured `Timeout` |
 | `WorkflowException` | Workflow has no active rules |
-| `DuplicateRuleIdException` | Duplicate rule IDs in same workflow (extends `WorkflowException`) |
+| `DuplicateRuleIdException` | Two rules in a workflow have the same ID, at any level (extends `WorkflowException`) |
 | `AotCompatibilityException` | A JIT-only API was called in an AOT/trimming environment |
 
 ---

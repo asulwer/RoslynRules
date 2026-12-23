@@ -4,7 +4,7 @@ namespace RoslynRules.Models
 {
     /// <summary>
     /// Represents a validation error found during workflow or rule validation.
-    /// Returned by <see cref="Workflow.ValidateAll"/> and <see cref="Batch.RuleBatch.ValidateAll"/>.
+    /// Returned by <see cref="Workflow.ValidateAll"/>.
     /// </summary>
     public sealed class ValidationError
     {

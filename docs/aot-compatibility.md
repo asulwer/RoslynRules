@@ -16,11 +16,11 @@ Rules cannot be compiled at runtime under Native AOT, because Roslyn needs dynam
 | Create workflows and rules, `Validate()` | ✅ | ✅ |
 | Load rules from JSON | ✅ | ✅ with `useAot: true` |
 | Save, load and restore [snapshots](snapshots.md) | ✅ | ✅ |
-| `Compile()`, `CompiledWorkflow`, `RuleTemplate` | ✅ | ❌ Throws `AotCompatibilityException` |
+| `Compile()` | ✅ | ❌ Throws `AotCompatibilityException`, unless you pass a `ruleProvider` that covers all rules |
+| Edit a rule's expression or action | ✅ | ❌ The next run throws `AotCompatibilityException` |
 | [Hot reload](hot-reload.md) | ✅ | ❌ Throws `AotCompatibilityException` |
 | `BindCompiled()` | ✅ | ✅ |
-| `Execute*()` after `Compile()` | ✅ | — |
-| `Execute*()` after `BindCompiled()` | ✅ | ✅ |
+| `Execute*()` | ✅ | ✅ after `BindCompiled()` |
 
 ## Detecting AOT
 

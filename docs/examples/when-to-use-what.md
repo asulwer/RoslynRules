@@ -11,25 +11,22 @@ nav_order: 10
 
 Choose the right tool for your rules evaluation scenario.
 
-> **Rules are never compiled or executed on their own.** A `Rule` is authored
-> independently, but it must be wrapped in a container that owns compilation and
-> execution — a `Workflow` (the default) or a `RuleBatch` for large, independent
-> rule sets. Even a single rule runs inside a workflow.
+> **Rules only run inside a `Workflow`.** Even a single rule is added to a workflow, which
+> compiles and runs it. What you choose is how to structure the rules and how to run them.
 
 ## Decision Matrix
 
 | Scenario | Use | Not | Why |
 |----------|-----|-----|-----|
-| Single boolean check | `Workflow` (one rule) | `RuleBatch` | Smallest container that compiles and runs a rule |
-| 2-5 related checks | `Workflow` | `RuleBatch` | Grouped logic, shared compilation |
-| 10+ independent checks | `RuleBatch` | `Workflow` | Shared compile, parallel eval |
+| Run all rules | `workflow.Execute(parameter)` | A loop over ids | Handles order and dependencies |
+| Run one of many rules | `workflow.Execute(ruleId, parameter)` | One workflow per rule | Also runs the rule it depends on |
+| All parts of one check must pass | A rule with child rules | Separate rules | Stops at the first failure |
+| A rule only makes sense if another passed | `DependsOnRuleId` | Checking it again | Skipped automatically |
+| Rules stored in a database | `RoslynRules.EntityFrameworkCore` | Mapping `Rule` yourself | Ready-made entities |
+| Rules change while the app runs | Edit the workflow, or [hot reload](../hot-reload.md) for files | Restarting | Only changed rules are compiled |
 | Need streaming results | `Workflow.ExecuteAsync` | `Workflow.Execute` | Memory efficient |
 | CPU-intensive expressions | `ExecuteParallel` | `Execute` | Parallel evaluation |
 | Async I/O in rules | `ExecuteParallelAsync` | `Execute` | Proper async/await |
-| Dynamic rule loading | `RuleBatch` | `Workflow` | Easy to add/remove rules |
-| Rules stored in database | `Workflow` + EF | `RuleBatch` | Navigation properties |
-| Parent-child logic | `Workflow` with children | `RuleBatch` | Bottom-up evaluation |
-| Multi-stage pipeline | `Workflow` with DependsOn | `RuleBatch` | Dependency ordering |
 | Real-time progress | `ExecuteAsync` | `Execute` | Yield results as ready |
 | Batch processing | `ExecuteBufferedAsync` | `Execute` | Fixed memory footprint |
 
@@ -64,9 +61,6 @@ var result = workflow.Execute(parameters).First();
 - Simple boolean checks
 - A single condition that may later grow into a multi-rule workflow
 
-**When NOT to use:**
-- Many independent checks from multiple sources (use RuleBatch)
-
 ## Workflow
 
 Use when you have multiple related rules that form a cohesive unit.
@@ -94,46 +88,6 @@ var results = workflow.Execute(parameters);
 - Dependency chains (DependsOnRuleId)
 - Need workflow-level activation (IsActive)
 - Rules stored in database (EF navigation)
-
-**When NOT to use:**
-- Rules from multiple sources (use RuleBatch)
-- 10+ rules that don't share context (use RuleBatch)
-
-## RuleBatch
-
-Use when you have many independent rules, possibly from multiple sources.
-
-```csharp
-var batch = new RuleBatch();
-
-// Add from code
-batch.AddRule(new Rule { Description = "Age", Expression = "customer.Age >= 18" });
-
-// Add from database
-var dbRules = await dbContext.Rules.Where(r => r.IsActive).ToListAsync();
-batch.AddRules(dbRules);
-
-// Add from JSON
-var jsonRules = JsonRuleLoader.LoadWorkflowFromFile("rules.json");
-batch.AddRules(jsonRules.Rules);
-
-// Single compile
-batch.Compile(parameters);
-
-// Parallel evaluation
-var results = batch.EvaluateParallel(parameters);
-```
-
-**When to use:**
-- 10+ rules
-- Rules from multiple sources (DB, JSON, code)
-- Need to evaluate as a group
-- Maximum performance with parallel execution
-
-**When NOT to use:**
-- Rules have dependencies (use Workflow)
-- Need parent-child relationships (use Workflow)
-- Need streaming (use Workflow.ExecuteAsync)
 
 ## Execution Modes
 
@@ -215,9 +169,9 @@ await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize
 | 1 | `Workflow` (one rule) | `Execute()` |
 | 2-5 | `Workflow` | `Execute()` |
 | 5-20 | `Workflow` | `ExecuteParallel()` |
-| 20-100 | `Workflow` or `RuleBatch` | `ExecuteParallel()` or `ExecuteAsync()` |
-| 100-1000 | `RuleBatch` | `ExecuteBufferedAsync()` |
-| 1000+ | `RuleBatch` | `ExecuteBufferedAsync()` with large buffer |
+| 20-100 | `Workflow` | `ExecuteParallel()` or `ExecuteAsync()` |
+| 100-1000 | `Workflow` | `ExecuteBufferedAsync()` |
+| 1000+ | `Workflow` | `ExecuteBufferedAsync()` with large buffer |
 
 ## Choosing by Workload Type
 
@@ -255,19 +209,18 @@ var results = workflow.Execute(parameters); // Sequential is fine for 5 rules
 ### Example 2: Health Checks (50 rules)
 
 ```csharp
-// Use RuleBatch + parallel async
-var batch = new RuleBatch();
+// Use Workflow + parallel async
+var workflow = new Workflow();
 foreach (var service in services)
 {
-    batch.AddRule(new Rule
+    workflow.Rules.Add(new Rule
     {
         Description = $"{service.Name} health",
         Expression = $"await HealthClient.CheckAsync(\"{service.Url}\")"
     });
 }
 
-batch.Compile(parameters);
-var results = await batch.EvaluateParallelAsync(parameters); // Parallel async for HTTP checks
+var results = await workflow.ExecuteParallelAsync(parameters); // Parallel async for HTTP checks
 ```
 
 ### Example 3: Transaction Screening (200 rules)
@@ -303,5 +256,4 @@ var results = workflow.Execute(parameters);
 ## See Also
 
 - [Workflow API](../api-reference.md#workflow)
-- [RuleBatch API](../api-reference.md#rulebatch)
 - [Performance Tuning](../performance.md)

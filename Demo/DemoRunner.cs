@@ -11,7 +11,6 @@ public static class DemoRunner
     public static List<Customer> Customers { get; } = new();
     public static int Section { get; private set; } = 0;
 
-    public static RoslynRules.Compiler.ExpressionCompiler Compiler { get; } = new RoslynRules.Compiler.ExpressionCompiler();
     public static RoslynRules.Compiler.AssemblyReferenceProvider ReferenceProvider { get; }
 
     static DemoRunner()

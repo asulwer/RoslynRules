@@ -29,11 +29,8 @@ namespace RoslynRules.Models
             if (string.IsNullOrEmpty(Expression) && string.IsNullOrEmpty(Action) && !ChildRules.Any(r => r.IsActive))
             {
                 throw new RuleValidationException(
-                    $"Rule &apos;{Description}&apos; (Id: {Id}) has no Expression, Action, or active ChildRules.");
+                    $"Rule '{Description}' (Id: {Id}) has no Expression, Action, or active ChildRules.");
             }
-
-            // 2. Validate no circular references FIRST (before recursing into children).
-            ValidateNoCircularReferences();
 
             // 3. Validate Expression syntax if present.
             if (!string.IsNullOrEmpty(Expression))
@@ -77,20 +74,9 @@ namespace RoslynRules.Models
             if (string.IsNullOrEmpty(Expression) && string.IsNullOrEmpty(Action) && !ChildRules.Any(r => r.IsActive))
             {
                 errors.Add(new ValidationError(
-                    $"Rule &apos;{Description}&apos; (Id: {Id}) has no Expression, Action, or active ChildRules.",
+                    $"Rule '{Description}' (Id: {Id}) has no Expression, Action, or active ChildRules.",
                     ValidationErrorType.EmptyRule, Id, Description));
                 return errors.ToArray();
-            }
-
-            // 2. Validate no circular references FIRST.
-            try
-            {
-                ValidateNoCircularReferences();
-            }
-            catch (CircularReferenceException ex)
-            {
-                errors.Add(new ValidationError(
-                    ex.Message, ValidationErrorType.CircularReference, ex.RuleId, ex.RuleDescription));
             }
 
             // 3. Validate Expression syntax if present.
@@ -302,39 +288,6 @@ namespace RoslynRules.Models
             }
 
             throw new ArgumentException($"Could not resolve type '{typeName}'. Use the full type name (e.g., 'System.DateTime') or a common alias (e.g., 'int', 'string').", nameof(typeName));
-        }
-
-        // ==================== CIRCULAR REFERENCE VALIDATION ====================
-
-        /// <summary>
-        /// Validates that no circular references exist in the child rule tree.
-        /// A rule cannot reference itself or an ancestor as a child.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">Thrown when a circular reference is detected.</exception>
-        private void ValidateNoCircularReferences()
-        {
-            var visited = new HashSet<Guid>();
-            ValidateNoCircularReferences(this, visited);
-        }
-
-        /// <summary>
-        /// Recursive helper that walks the child rule tree looking for loops.
-        /// </summary>
-        /// <param name="current">The current rule being checked.</param>
-        /// <param name="visited">Set of rule IDs in the current path.</param>
-        private static void ValidateNoCircularReferences(Rule current, HashSet<Guid> visited)
-        {
-            if (!visited.Add(current.Id))
-            {
-                throw new CircularReferenceException(current.Id, current.Description);
-            }
-
-            foreach (var child in current.ChildRules.Where(r => r.IsActive))
-            {
-                ValidateNoCircularReferences(child, visited);
-            }
-
-            visited.Remove(current.Id); // Allow same rule in different branches of the tree
         }
     }
 }

@@ -244,7 +244,7 @@ namespace RoslynRules.Tests.HotReload
             var contexts = new List<WeakReference>();
             for (var i = 1; i <= count; i++)
             {
-                contexts.Add(ContextOf(reloader.Current.Workflow));
+                contexts.Add(ContextOf(reloader.Current));
                 File.WriteAllText(_file, Json($"x > {i}"));
                 reloader.ReloadNow().Should().BeTrue();
                 reloader.Current.Execute(new RuleParameter("x", typeof(int), i)).ToList();

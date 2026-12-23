@@ -38,17 +38,14 @@ namespace RoslynRules.Tests.Execution
                 {
                     ["entity"] = "customer",
                     ["minAge"] = 18
-                },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                });
 
             rule.Should().NotBeNull();
             rule.Description.Should().Be("Adult check");
             rule.Expression.Should().Be("customer.Age >= 18");
             rule.IsActive.Should().BeTrue();
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
         }
 
@@ -66,10 +63,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var act = () => template.Instantiate(
-                new Dictionary<string, object> { ["entity"] = "customer" },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                new Dictionary<string, object> { ["entity"] = "customer" });
 
             act.Should().Throw<ArgumentException>()
                 .WithMessage("*Missing placeholder values: minAge*");
@@ -85,10 +79,7 @@ namespace RoslynRules.Tests.Execution
             };
 
             var rule = template.Instantiate(
-                new Dictionary<string, object> { ["expectedName"] = "Alice\"Bob" },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                new Dictionary<string, object> { ["expectedName"] = "Alice\"Bob" });
 
             rule.Expression.Should().Be("customer.Name == \"Alice\\\"Bob\"");
         }
@@ -113,10 +104,7 @@ namespace RoslynRules.Tests.Execution
                     ["entity"] = "customer",
                     ["min"] = 18,
                     ["max"] = 65
-                },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                });
 
             rule.Expression.Should().Be(
                 "customer.Age >= 18 && customer.Age <= 65");
@@ -142,10 +130,7 @@ namespace RoslynRules.Tests.Execution
                 {
                     ["entity"] = "customer",
                     ["minAge"] = 18
-                },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                });
 
             rule.Action.Should().Be("customer.Processed = true");
         }
@@ -156,10 +141,7 @@ namespace RoslynRules.Tests.Execution
             var template = new RuleTemplate { Expression = null! };
 
             var act = () => template.Instantiate(
-                new Dictionary<string, object>(),
-                _compiler,
-                _parameters,
-                Array.Empty<string>());
+                new Dictionary<string, object>());
 
             act.Should().Throw<InvalidOperationException>()
                 .WithMessage("*Template Expression is not set*");
@@ -183,14 +165,11 @@ namespace RoslynRules.Tests.Execution
                 {
                     ["entity"] = "customer",
                     ["expectedName"] = "Alice"
-                },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                });
 
             rule.Expression.Should().Be("customer.Name == \"Alice\"");
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();
         }
 
@@ -212,14 +191,11 @@ namespace RoslynRules.Tests.Execution
                 {
                     ["entity"] = "customer",
                     ["minAge"] = 25
-                },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                });
 
             rule.Expression.Should().Be("customer.Age > 25");
 
-            var result = rule.Execute(_parameters);
+            var result = rule.RunInWorkflow(_parameters);
             result.Success.Should().BeTrue();  // Age 30 > 25
         }
 
@@ -246,22 +222,16 @@ namespace RoslynRules.Tests.Execution
             };
 
             var adultRule = template.Instantiate(
-                new Dictionary<string, object> { ["minAge"] = 18 },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                new Dictionary<string, object> { ["minAge"] = 18 });
 
             var seniorRule = template.Instantiate(
-                new Dictionary<string, object> { ["minAge"] = 65 },
-                _compiler,
-                _parameters,
-                new[] { "RoslynRules.Tests" });
+                new Dictionary<string, object> { ["minAge"] = 65 });
 
             adultRule.Expression.Should().Be("customer.Age >= 18");
             seniorRule.Expression.Should().Be("customer.Age >= 65");
 
-            adultRule.Execute(_parameters).Success.Should().BeTrue();
-            seniorRule.Execute(_parameters).Success.Should().BeFalse();
+            adultRule.RunInWorkflow(_parameters).Success.Should().BeTrue();
+            seniorRule.RunInWorkflow(_parameters).Success.Should().BeFalse();
         }
     }
 }

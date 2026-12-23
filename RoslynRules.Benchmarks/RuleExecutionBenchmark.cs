@@ -55,13 +55,14 @@ namespace RoslynRules.Benchmarks
                 Description = "Age check",
                 Expression = "customer.Age >= 18"
             };
-            rule.Compile(_compiler, _parameters);
+            var workflow = new Workflow { Rules = { rule } };
+            workflow.Compile(_parameters, compiler: _compiler);
 
             int iterations = 1000000;
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < iterations; i++)
             {
-                rule.Execute(_parameters);
+                workflow.Execute(rule.Id, _parameters);
             }
             sw.Stop();
 
@@ -78,7 +79,8 @@ namespace RoslynRules.Benchmarks
                 Expression = "customer.Age >= 18",
                 Action = "customer.IsAdult = true"
             };
-            rule.Compile(_compiler, _parameters);
+            var workflow = new Workflow { Rules = { rule } };
+            workflow.Compile(_parameters, compiler: _compiler);
 
             int iterations = 500000;
             var sw = Stopwatch.StartNew();
@@ -86,7 +88,7 @@ namespace RoslynRules.Benchmarks
             {
                 var customer = new ExecutionBenchmarkCustomer { Age = 25, IsActive = true };
                 var param = new RuleParameter("customer", typeof(ExecutionBenchmarkCustomer), customer);
-                rule.Execute(param);
+                workflow.Execute(rule.Id, param);
             }
             sw.Stop();
 
@@ -115,13 +117,14 @@ namespace RoslynRules.Benchmarks
                     });
                 }
 
-                parent.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { parent } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 int iterations = 100000 / Math.Max(childCount, 1);
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
-                    parent.Execute(_parameters);
+                    workflow.Execute(parent.Id, _parameters);
                 }
                 sw.Stop();
 
@@ -144,13 +147,14 @@ namespace RoslynRules.Benchmarks
                     current = child;
                 }
 
-                root.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { root } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 int iterations = 50000 / depth;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
-                    root.Execute(_parameters);
+                    workflow.Execute(root.Id, _parameters);
                 }
                 sw.Stop();
 
@@ -168,13 +172,14 @@ namespace RoslynRules.Benchmarks
                 Description = "Sync",
                 Expression = "customer.Age >= 18"
             };
-            syncRule.Compile(_compiler, _parameters);
+            var syncWorkflow = new Workflow { Rules = { syncRule } };
+            syncWorkflow.Compile(_parameters, compiler: _compiler);
 
             int syncIterations = 100000;
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < syncIterations; i++)
             {
-                syncRule.Execute(_parameters);
+                syncWorkflow.Execute(syncRule.Id, _parameters);
             }
             sw.Stop();
             var syncMs = sw.Elapsed.TotalMilliseconds;
@@ -186,13 +191,14 @@ namespace RoslynRules.Benchmarks
                 Description = "Async",
                 Expression = "await Task.FromResult(customer.Age >= 18)"
             };
-            asyncRule.Compile(_compiler, _parameters, new[] { "System.Threading.Tasks" });
+            var asyncWorkflow = new Workflow { Rules = { asyncRule } };
+            asyncWorkflow.Compile(_parameters, new[] { "System.Threading.Tasks" }, compiler: _compiler);
 
             int asyncIterations = 50000;
             sw.Restart();
             for (int i = 0; i < asyncIterations; i++)
             {
-                var task = asyncRule.ExecuteAsync(_parameters);
+                var task = asyncWorkflow.ExecuteAsync(asyncRule.Id, _parameters);
                 // Don't await — measuring fire-and-forget overhead
             }
             sw.Stop();
@@ -203,7 +209,7 @@ namespace RoslynRules.Benchmarks
             sw.Restart();
             for (int i = 0; i < 10000; i++)
             {
-                var task = asyncRule.ExecuteAsync(_parameters);
+                var task = asyncWorkflow.ExecuteAsync(asyncRule.Id, _parameters);
                 task.GetAwaiter().GetResult();
             }
             sw.Stop();
@@ -222,13 +228,14 @@ namespace RoslynRules.Benchmarks
                     Description = "No cache",
                     Expression = "customer.Age >= 18"
                 };
-                rule.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 int iterations = 100000;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
-                    rule.Execute(_parameters);
+                    workflow.Execute(rule.Id, _parameters);
                 }
                 sw.Stop();
                 Console.WriteLine($"  No cache:      {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations:N0} calls");
@@ -242,13 +249,14 @@ namespace RoslynRules.Benchmarks
                     Expression = "customer.Age >= 18",
                     CacheDuration = TimeSpan.FromSeconds(60)
                 };
-                rule.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 int iterations = 100000;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
-                    rule.Execute(_parameters);
+                    workflow.Execute(rule.Id, _parameters);
                 }
                 sw.Stop();
                 Console.WriteLine($"  With cache:    {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations:N0} calls");
@@ -262,16 +270,17 @@ namespace RoslynRules.Benchmarks
                     Expression = "customer.Age >= 18",
                     CacheDuration = TimeSpan.FromSeconds(60)
                 };
-                rule.Compile(_compiler, _parameters);
+                var workflow = new Workflow { Rules = { rule } };
+                workflow.Compile(_parameters, compiler: _compiler);
 
                 // Warm cache
-                rule.Execute(_parameters);
+                workflow.Execute(rule.Id, _parameters);
 
                 int iterations = 100000;
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
-                    rule.Execute(_parameters);  // Should be cache hit
+                    workflow.Execute(rule.Id, _parameters);  // Should be cache hit
                 }
                 sw.Stop();
                 Console.WriteLine($"  Cache hits:    {sw.Elapsed.TotalMilliseconds:F2}ms for {iterations:N0} calls ({sw.Elapsed.TotalMilliseconds / iterations * 1000:F2} ns/call)");
@@ -288,7 +297,8 @@ namespace RoslynRules.Benchmarks
                 Expression = "customer.Age >= 18",
                 IsActive = true
             };
-            activeRule.Compile(_compiler, _parameters);
+            var activeWorkflow = new Workflow { Rules = { activeRule } };
+            activeWorkflow.Compile(_parameters, compiler: _compiler);
 
             var inactiveRule = new Rule
             {
@@ -296,19 +306,20 @@ namespace RoslynRules.Benchmarks
                 Expression = "customer.Age >= 18",
                 IsActive = false
             };
-            inactiveRule.Compile(_compiler, _parameters);
+            var inactiveWorkflow = new Workflow { Rules = { inactiveRule } };
+            inactiveWorkflow.Compile(_parameters, compiler: _compiler);
 
             int iterations = 1000000;
 
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < iterations; i++)
-                activeRule.Execute(_parameters);
+                activeWorkflow.Execute(activeRule.Id, _parameters);
             sw.Stop();
             Console.WriteLine($"  Active:   {sw.Elapsed.TotalMilliseconds:F2}ms");
 
             sw.Restart();
             for (int i = 0; i < iterations; i++)
-                inactiveRule.Execute(_parameters);
+                inactiveWorkflow.Execute(inactiveRule.Id, _parameters);
             sw.Stop();
             Console.WriteLine($"  Inactive: {sw.Elapsed.TotalMilliseconds:F2}ms (overhead vs active: {sw.Elapsed.TotalMilliseconds / iterations * 1000:F2} ns/call)");
         }

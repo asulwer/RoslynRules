@@ -61,17 +61,37 @@ namespace RoslynRules.Exceptions
     {
         public RuleCompilationException(string message) : base(message) { }
         public RuleCompilationException(string message, Exception inner) : base(message, inner) { }
+
+        public RuleCompilationException(Guid ruleId, string message, Exception inner) : base(message, inner)
+            => RuleId = ruleId;
+
+        /// <summary>
+        /// Id of the rule that does not compile, or an empty id when it is not known.
+        /// </summary>
+        public Guid RuleId { get; protected init; }
     }
 
     /// <summary>
-    /// Thrown when attempting to execute a rule that has not been compiled.
+    /// Thrown when a workflow has no rule with the requested id.
     /// </summary>
-    public class NotCompiledException : RuleCompilationException
+    public class RuleNotFoundException : RulesException
     {
         public Guid RuleId { get; }
 
+        public RuleNotFoundException(Guid ruleId, Guid workflowId, string workflowDescription)
+            : base($"Workflow '{workflowDescription}' (Id: {workflowId}) has no rule with Id {ruleId}.")
+        {
+            RuleId = ruleId;
+        }
+    }
+
+    /// <summary>
+    /// Thrown when attempting to execute a rule that has nothing to run.
+    /// </summary>
+    public class NotCompiledException : RuleCompilationException
+    {
         public NotCompiledException(Guid ruleId)
-            : base($"Rule (Id: {ruleId}) must be compiled before execution or have ChildRules defined.")
+            : base($"Rule (Id: {ruleId}) has no Expression, Action or ChildRules to run.")
         {
             RuleId = ruleId;
         }
@@ -130,6 +150,14 @@ namespace RoslynRules.Exceptions
                    "and call BindCompiled instead of Compile. See https://github.com/asulwer/RoslynRules/blob/master/docs/aot.md")
         {
             ApiName = apiName;
+        }
+
+        internal AotCompatibilityException(Guid ruleId, string ruleDescription)
+            : base($"Rule '{ruleDescription}' (Id: {ruleId}) has no build-time code that matches its Expression and Action. " +
+                   "Rules cannot be compiled in AOT/trimming mode, so a rule that is new or was edited needs a new build. " +
+                   "See https://github.com/asulwer/RoslynRules/blob/master/docs/aot.md")
+        {
+            ApiName = nameof(Models.Workflow.Compile);
         }
     }
 }

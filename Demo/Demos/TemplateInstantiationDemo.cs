@@ -16,10 +16,11 @@ public static class TemplateInstantiationDemo
         template.Placeholders.Add("minAge", PlaceholderKind.Value);
 
         var values = new Dictionary<string, object> { ["minAge"] = 21 };
-        var compileParam = new RuleParameter("customer", typeof(Customer));
+        var workflow = new Workflow { Rules = { template.Instantiate(values) } };
+        workflow.Compile(new RuleParameter("customer", typeof(Customer)), null, DemoRunner.ReferenceProvider);
+
         var param = new RuleParameter("customer", typeof(Customer), DemoRunner.Customers.First(c => c.Age >= 21));
-        var rule = template.Instantiate(values, DemoRunner.Compiler, param, new[] { "Demo.Models" }, DemoRunner.ReferenceProvider);
-        var result = rule.Execute(param);
+        var result = workflow.Execute(param).Single();
         DemoRunner.PrintResult(result, "Template: age >= 21");
 
         return Task.CompletedTask;

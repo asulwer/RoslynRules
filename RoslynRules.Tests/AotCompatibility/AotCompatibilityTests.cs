@@ -126,7 +126,7 @@ namespace RoslynRules.Tests.AotCompatibility
         }
 
         [Fact]
-        public void Workflow_GetExecutionOrder_WithoutCompile()
+        public void Workflow_RunsHighestPriorityFirst()
         {
             var workflow = new Workflow
             {
@@ -137,13 +137,7 @@ namespace RoslynRules.Tests.AotCompatibility
                 }
             };
 
-            var method = typeof(Workflow).GetMethod("GetExecutionOrder",
-                BindingFlags.NonPublic | BindingFlags.Instance);
-            method.Should().NotBeNull();
-
-            var ordered = method!.Invoke(workflow, null) as List<Rule>;
-            ordered.Should().NotBeNull().And.HaveCount(2);
-            ordered![0].Description.Should().Be("High");
+            workflow.Execute(new RuleParameter("x", typeof(int), 1)).First().RuleDescription.Should().Be("High");
         }
 
         [Fact]
@@ -272,21 +266,6 @@ namespace RoslynRules.Tests.AotCompatibility
             };
 
             var act = () => workflow.Compile(new RuleParameter("x", typeof(int)));
-            act.Should().NotThrow();
-        }
-
-        [Fact]
-        public void CompiledWorkflow_Compile_DoesNotThrow_InJitEnvironment()
-        {
-            var workflow = new Workflow
-            {
-                Rules =
-                {
-                    new Rule { Description = "R1", Expression = "x > 0" }
-                }
-            };
-
-            var act = () => CompiledWorkflow.Compile(workflow, new RuleParameter("x", typeof(int)));
             act.Should().NotThrow();
         }
 

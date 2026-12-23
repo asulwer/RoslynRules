@@ -16,11 +16,12 @@ public static class LifecycleEventsDemo
             Console.WriteLine($"  Event: '{args.Rule.Description}' executed in {args.Elapsed.TotalMilliseconds:F2}ms");
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { rule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First(c => c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), customer);
-        var result = rule.Execute(param);
+        var result = workflow.Execute(rule.Id, param);
         DemoRunner.PrintResult(result, "Lifecycle event check");
 
         return Task.CompletedTask;

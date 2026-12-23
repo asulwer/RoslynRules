@@ -14,11 +14,12 @@ public static class AsyncExpressionsDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        rule.Compile(DemoRunner.Compiler, compileParam, null, DemoRunner.ReferenceProvider);
+        var workflow = new Workflow { Rules = { rule } };
+        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
 
         var customer = DemoRunner.Customers.First();
         var param = new RuleParameter("customer", typeof(Customer), customer);
-        var result = await rule.ExecuteAsync(param);
+        var result = await workflow.ExecuteAsync(rule.Id, param);
         DemoRunner.PrintResult(result, "Async age check");
     }
 }

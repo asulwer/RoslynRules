@@ -17,7 +17,7 @@ internal class Program
         await DemoRunner.Run("Custom Types", CustomTypesDemo.Run);
         await DemoRunner.Run("ExpandoObject", ExpandoObjectDemo.Run);
         await DemoRunner.Run("JSON Round-Trip", JsonRoundTripDemo.Run);
-        await DemoRunner.Run("Workflow vs RuleBatch", WorkflowVsRuleBatchDemo.Run);
+        await DemoRunner.Run("Sequential vs Parallel", SequentialVsParallelDemo.Run);
         await DemoRunner.Run("Template Instantiation", TemplateInstantiationDemo.Run);
         await DemoRunner.Run("Wrapper Parameter", MultiParameterDemo.Run);
         await DemoRunner.Run("Compiled Provider (AOT)", CompiledProviderDemo.Run);
@@ -25,6 +25,7 @@ internal class Program
         await DemoRunner.Run("Priority Ordering", PriorityOrderingDemo.Run);
         await DemoRunner.Run("Entity Framework", EntityFrameworkDemo.Run);
         await DemoRunner.Run("Workflow Compile", WorkflowCompileDemo.Run);
+        await DemoRunner.Run("Editing Rules", EditRulesDemo.Run);
         await DemoRunner.Run("Lifecycle Events", LifecycleEventsDemo.Run);
         await DemoRunner.Run("Hot Reload", HotReloadDemo.Run);
         await DemoRunner.Run("Profiler", ProfilerDemo.Run);

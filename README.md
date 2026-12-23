@@ -44,16 +44,14 @@ var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), c
 | No validation until execution fails | **Compile-time syntax + semantic checks** |
 | Sequential-only execution | **Sequential, parallel, async, and streaming** |
 | No rule dependencies | **Topological sort + `DependsOnRuleId` chaining** |
-| Rules mutate after creation | **Immutable after `Compile()`** |
+| Changing rules needs a restart | **Edit rules at any time**; only what changed is compiled again |
 | No built-in predicates | **25+ static factory methods** (`IsNotNull`, `GreaterThan`, etc.) |
 | No caching | **Per-rule memoization** with TTL |
 
 ## Quick start
 
-> **Rules live inside a workflow.** You author `Rule` objects on their own, but a
-> rule is not an executable unit by itself — you wrap your rules in a `Workflow`,
-> and the workflow compiles and executes them. You never compile or run a rule
-> directly; the workflow owns the compiler and drives execution.
+> **Rules only run inside a workflow.** Add your `Rule` objects to a `Workflow` and run that. It
+> compiles rules when needed, so you can also add and edit rules later.
 
 ### 1. Define your model
 
@@ -105,6 +103,18 @@ foreach (var result in results)
     Console.WriteLine(result.Success); // True
 ```
 
+### Run one rule, or edit rules later
+
+```csharp
+// Runs only this rule, after the rule it depends on (if any)
+RuleResult one = workflow.Execute(rule.Id, param);
+
+// The next run compiles what changed
+rule.Expression = "customer.Age >= 21";
+workflow.Rules.Add(new Rule { Description = "Has name", Expression = "customer.Name != null" });
+results = workflow.Execute(param);
+```
+
 ### Or load rules from JSON
 
 ```json
@@ -125,7 +135,7 @@ using RoslynRules.Json;
 
 var workflow = JsonRuleLoader.LoadWorkflowFromFile("rules.json");
 
-// Compile before executing (Workflow.Compile takes the single parameter only)
+// Optional: compile now, to find mistakes before the first run
 var compileParam = new RuleParameter("customer", typeof(Customer));
 workflow.Compile(compileParam);
 
@@ -199,7 +209,7 @@ var result = workflow.Execute(new RuleParameter("c", typeof(Customer), customer)
 ```
 
 Rules can be declared via assembly attributes, a `[RoslynRulesClass]` partial class, or JSON
-`AdditionalFiles`. JIT-only APIs (`Compile`, `CompiledWorkflow.Compile`, `SnapshotManager.*Compile*`,
+`AdditionalFiles`. JIT-only APIs (`Compile`, `SnapshotManager.*Compile*`,
 the instance `Rule.ValidateSemantics`) throw `AotCompatibilityException` under AOT; use `BindCompiled`
 instead. `RoslynRules.AotCompatibility.IsAot` detects AOT at runtime.
 
@@ -232,7 +242,7 @@ var process = new Rule
 };
 ```
 
-> Expressions and actions can only reference the parameters you pass to `Compile`/`Execute`. The `RuleContext` (`context.GetResult(...)`) is available to your host code, not inside expression strings — chain data by mutating the shared parameter object.
+> Expressions and actions can only reference the parameter you pass to `Compile`/`Execute`. Pass data on by changing the shared parameter object.
 
 **Async without ceremony.**
 Expressions with `await` are auto-detected and compiled to async delegates. No manual `Task` wrapping.

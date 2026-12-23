@@ -1,4 +1,3 @@
-using RoslynRules.Compiler;
 using RoslynRules.Models;
 using System;
 using System.Collections.Generic;
@@ -197,6 +196,25 @@ namespace RoslynRules.Testing
             throw new InvalidOperationException("No rule or workflow specified.");
         }
 
+        /// <summary>
+        /// Runs the rule in the workflow it is part of, or in a temporary one.
+        /// </summary>
+        private static T RunInWorkflow<T>(Rule rule, Func<Workflow, T> run)
+        {
+            if (rule.Workflow is { } workflow)
+                return run(workflow);
+
+            workflow = new Workflow { Description = rule.Description, Rules = { rule } };
+            try
+            {
+                return run(workflow);
+            }
+            finally
+            {
+                workflow.Rules.Remove(rule);
+            }
+        }
+
         private RuleResult RunRule()
         {
             if (_rule == null) throw new InvalidOperationException();
@@ -206,11 +224,11 @@ namespace RoslynRules.Testing
 
             _rule.Validate();
 
-            var compiler = new ExpressionCompiler();
-            _rule.Compile(compiler, parameter, namespaces.Length > 0 ? namespaces : null);
-
-            var result = _rule.Execute(parameter);
-            return ApplyAssertions(result);
+            return RunInWorkflow(_rule, workflow =>
+            {
+                workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
+                return ApplyAssertions(workflow.Execute(_rule.Id, parameter));
+            });
         }
 
         private RuleResult RunWorkflow()
@@ -245,11 +263,11 @@ namespace RoslynRules.Testing
 
             _rule.Validate();
 
-            var compiler = new ExpressionCompiler();
-            _rule.Compile(compiler, parameter, namespaces.Length > 0 ? namespaces : null);
-
-            var result = await _rule.ExecuteAsync(parameter);
-            return ApplyAssertions(result);
+            return await RunInWorkflow(_rule, async workflow =>
+            {
+                workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
+                return ApplyAssertions(await workflow.ExecuteAsync(_rule.Id, parameter));
+            });
         }
 
         private async Task<RuleResult> RunWorkflowAsync()

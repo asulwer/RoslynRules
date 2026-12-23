@@ -14,7 +14,6 @@ public static class MultiParameterDemo
     {
         Console.WriteLine("\n--- Wrapper Parameter Rules ---");
 
-        var compiler = DemoRunner.Compiler;
         var referenceProvider = DemoRunner.ReferenceProvider;
 
         // Example 1: Two values bundled into one wrapper object.
@@ -26,11 +25,12 @@ public static class MultiParameterDemo
         };
 
         var compileParam1 = new RuleParameter("order", typeof(PurchaseRequest));
-        rule1.Compile(compiler, compileParam1, null, referenceProvider);
+        var workflow1 = new Workflow { Rules = { rule1 } };
+        workflow1.Compile(compileParam1, null, referenceProvider);
 
         var executeParam1 = new RuleParameter("order", typeof(PurchaseRequest),
             new PurchaseRequest { Price = 9.99m, Quantity = 5 });
-        var result1 = rule1.Execute(executeParam1);
+        var result1 = workflow1.Execute(rule1.Id, executeParam1);
         Console.WriteLine($"  Price {9.99m:C} x {5} = {result1.Success}");
 
         // Example 2: Several values of different types in one wrapper object.
@@ -42,16 +42,17 @@ public static class MultiParameterDemo
         };
 
         var compileParam2 = new RuleParameter("person", typeof(PersonInfo));
-        rule2.Compile(compiler, compileParam2, null, referenceProvider);
+        var workflow2 = new Workflow { Rules = { rule2 } };
+        workflow2.Compile(compileParam2, null, referenceProvider);
 
         var executeParam2 = new RuleParameter("person", typeof(PersonInfo),
             new PersonInfo { Name = "Alice", Age = 25 });
-        var result2 = rule2.Execute(executeParam2);
+        var result2 = workflow2.Execute(rule2.Id, executeParam2);
         Console.WriteLine($"  Alice age 25 = {result2.Success}");
 
         var executeParam2b = new RuleParameter("person", typeof(PersonInfo),
             new PersonInfo { Name = "Bob", Age = 70 });
-        var result2b = rule2.Execute(executeParam2b);
+        var result2b = workflow2.Execute(rule2.Id, executeParam2b);
         Console.WriteLine($"  Bob age 70 = {result2b.Success} (age > 65)");
 
         // Example 3: Parameter validation - wrong parameter name.
@@ -59,7 +60,7 @@ public static class MultiParameterDemo
         {
             var wrongName = new RuleParameter("cart", typeof(PurchaseRequest),
                 new PurchaseRequest { Price = 5.00m, Quantity = 1 });
-            rule1.Execute(wrongName);
+            workflow1.Execute(rule1.Id, wrongName);
         }
         catch (Exception ex)
         {
@@ -70,7 +71,7 @@ public static class MultiParameterDemo
         try
         {
             var wrongType = new RuleParameter("order", typeof(string), "not an order");
-            rule1.Execute(wrongType);
+            workflow1.Execute(rule1.Id, wrongType);
         }
         catch (Exception ex)
         {
