@@ -27,6 +27,7 @@ internal class Program
         await DemoRunner.Run("Workflow Compile", WorkflowCompileDemo.Run);
         await DemoRunner.Run("Lifecycle Events", LifecycleEventsDemo.Run);
         await DemoRunner.Run("Hot Reload", HotReloadDemo.Run);
+        await DemoRunner.Run("Profiler", ProfilerDemo.Run);
 
         Console.WriteLine();
         Console.WriteLine("=== All demos completed ===");

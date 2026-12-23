@@ -29,6 +29,9 @@ Console.WriteLine();
 RuleTemplateBenchmark.Run();
 Console.WriteLine();
 
+ProfilerBenchmark.Run();
+Console.WriteLine();
+
 JsonSerializationBenchmark.Run();
 Console.WriteLine();
 

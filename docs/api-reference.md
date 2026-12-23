@@ -74,6 +74,7 @@ Complete reference for all RoslynRules public APIs, organized by component.
   </thead>
   <tbody>
     <tr><td><a href="api/rule-priority.html">Rule Priority</a></td><td>Control execution order</td></tr>
+    <tr><td><a href="profiling.html">ProfilerSession</a></td><td>Per-rule timings and flame graphs</td></tr>
     <tr><td><a href="hot-reload.html">WorkflowReloader</a></td><td>Swap in changed rules files without restarting</td></tr>
     <tr><td><a href="api/lifecycle-events.html">Lifecycle Events</a></td><td>Pre/post execution hooks</td></tr>
     <tr><td><a href="api/result-caching.html">Result Caching</a></td><td>Memoization for expensive rules</td></tr>
