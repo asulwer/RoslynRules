@@ -40,12 +40,12 @@ namespace RoslynRules.Tests.HotReload
         private static bool Run(WorkflowReloader reloader, int x) =>
             reloader.Current.Execute(new RuleParameter("x", typeof(int), x)).All(r => r.Success);
 
-        private static async Task Until(Func<bool> condition)
+        private static async Task Until(Func<bool> condition, Func<string>? details = null)
         {
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (!condition())
             {
-                (DateTime.UtcNow < deadline).Should().BeTrue("the expected change should happen in time");
+                (DateTime.UtcNow < deadline).Should().BeTrue("the expected change should happen in time; {0}", details?.Invoke() ?? "no details");
                 await Task.Delay(20, TestContext.Current.CancellationToken);
             }
         }
@@ -59,6 +59,8 @@ namespace RoslynRules.Tests.HotReload
             using var reloader = Watch();
             var reloaded = new ConcurrentQueue<WorkflowReloadedEventArgs>();
             reloader.Reloaded += (_, e) => reloaded.Enqueue(e);
+            var failures = new ConcurrentQueue<string>();
+            reloader.ReloadFailed += (_, e) => failures.Enqueue(e.Error.ToString());
             var original = reloader.Current;
             Run(reloader, 5).Should().BeFalse();
 
@@ -72,7 +74,7 @@ namespace RoslynRules.Tests.HotReload
                 File.WriteAllText(_file, Json("x > 1"));
             }
 
-            await Until(() => !reloaded.IsEmpty);
+            await Until(() => !reloaded.IsEmpty, () => $"failed reloads: [{string.Join(", ", failures)}]");
             Run(reloader, 5).Should().BeTrue();
             reloaded.TryPeek(out var args).Should().BeTrue();
             args!.Previous.Should().BeSameAs(original);

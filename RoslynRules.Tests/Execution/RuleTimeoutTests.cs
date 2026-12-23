@@ -161,7 +161,8 @@ namespace RoslynRules.Tests.Execution
             };
             rule.Compile(new global::RoslynRules.Compiler.ExpressionCompiler(), _compileParams);
 
-            using var release = new System.Threading.ManualResetEventSlim();
+            // Not disposed: queued work items may still use it after the test has finished.
+            var release = new System.Threading.ManualResetEventSlim();
             for (var i = 0; i < Environment.ProcessorCount * 4; i++)
                 System.Threading.ThreadPool.UnsafeQueueUserWorkItem(_ => release.Wait(2000), null);
 
