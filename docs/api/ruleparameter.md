@@ -74,18 +74,10 @@ var results = workflow.Execute(new[] { executeParam });
 
 ```csharp
 // Compile at startup — types only
-var compileParams = new[]
-{
-    RuleParameter.ForCompile("customer", typeof(Customer))
-};
-workflow.Compile(compileParams);
+workflow.Compile(RuleParameter.ForCompile("customer", typeof(Customer)));
 
 // Execute later with real data
-var executeParams = new[]
-{
-    RuleParameter.ForExecute("customer", typeof(Customer), customer)
-};
-var results = workflow.Execute(executeParams);
+var results = workflow.Execute(RuleParameter.ForExecute("customer", typeof(Customer), customer));
 ```
 
 **Why separate them?**

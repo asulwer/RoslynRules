@@ -273,7 +273,7 @@ Compiled assemblies live in collectible `AssemblyLoadContexts`. After 1000 compi
 
 RoslynRules compiles arbitrary C# expressions. By default, the compiler only references a whitelist of safe assemblies (`System.Runtime`, `System.Linq`, your app assembly). Dangerous namespaces like `System.IO` and `System.Net` are excluded.
 
-Never compile expressions from untrusted sources without additional validation. See [SECURITY.md](SECURITY.md) for hardening guidance.
+Rules are C# code with all the rights of your app, and there is no sandbox. Only run rules from people you trust. See [SECURITY.md](SECURITY.md).
 
 ## Requirements
 

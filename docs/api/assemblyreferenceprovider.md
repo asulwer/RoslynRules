@@ -79,7 +79,7 @@ var del = compiler.Compile<Func<Customer, bool>>(
 
 ## Security Note
 
-Even with a whitelist, never compile expressions from untrusted sources without validation. See [Security](../security.md) for full details.
+This is not a sandbox. Rules can reach files, processes and reflection through the core of .NET, whatever the lists say. Only run rules from people you trust. See [Security](../security.md).
 
 ---
 

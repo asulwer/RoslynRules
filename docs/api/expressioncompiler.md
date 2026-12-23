@@ -48,7 +48,7 @@ bool result = del(42);  // true
 - `expression` — C# expression body
 - `parameterNames` — Ordered names matching delegate signature
 - `additionalNamespaces` — Extra `using` namespaces (e.g., `"Demo.Models"`)
-- `referenceProvider` — Custom assembly whitelist for sandboxing (optional)
+- `referenceProvider` — The assemblies expressions can use (optional)
 
 ### `Unload()`
 
@@ -88,7 +88,7 @@ Each compilation loads a new assembly into a **collectible** `AssemblyLoadContex
 
 ---
 
-## Sandboxing
+## Choosing Assemblies
 
 Use `AssemblyReferenceProvider` to restrict which assemblies are available to compiled expressions.
 
@@ -119,4 +119,4 @@ Reflection-heavy methods are annotated with `[RequiresUnreferencedCode]`. For tr
 ## Related
 
 - [Delegate Types](delegate-types.md) — Supported signatures
-- [AssemblyReferenceProvider](assemblyreferenceprovider.md) — Sandboxing
+- [AssemblyReferenceProvider](assemblyreferenceprovider.md) — Which assemblies expressions can use

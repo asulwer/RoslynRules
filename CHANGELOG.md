@@ -25,8 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated `Microsoft.CodeAnalysis.CSharp` to 5.13.0 and `Microsoft.Extensions.Logging.Abstractions` to 10.0.16, and removed `System.ComponentModel.Annotations`, which is part of .NET
 - Rules compile about twice as fast, because they share the assemblies they refer to instead of reading them again for each rule
 - Running a workflow with 315 rules takes about half the time it did, because the order is only worked out when rules change. Without dependencies between rules, it also uses a small fraction of the memory
+
+### Security
+
+- `SECURITY.md` and the security guide said that rules cannot access files or start processes. They can: rules are C# code with all the rights of the app, and the assembly list is not a sandbox. Only run rules from people you trust
 
 ### Fixed
 

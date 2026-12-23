@@ -52,7 +52,7 @@ namespace RoslynRules.Compiler
         /// <param name="expression">The C# expression body.</param>
         /// <param name="parameterNames">Ordered parameter names matching the delegate signature.</param>
         /// <param name="additionalNamespaces">Optional extra using namespaces (e.g. "Demo.Models").</param>
-        /// <param name="referenceProvider">Optional custom assembly reference provider for sandboxing. Defaults to safe whitelist.</param>
+        /// <param name="referenceProvider">Optional custom assembly reference provider. Defaults to the default whitelist.</param>
         /// <returns>A typed delegate that evaluates the expression.</returns>
         /// <exception cref="InvalidOperationException">Thrown when expression compilation fails.</exception>
         [RequiresUnreferencedCode("RoslynRules uses reflection to inspect delegate signatures (GetMethod, GetParameters). This code may not work correctly with trimming or AOT.")]
@@ -129,7 +129,7 @@ namespace RoslynRules.Compiler
                 parameterTypes,
                 additionalNamespaces);
 
-            // STEP 4: Compile source code into raw assembly bytes with sandboxing.
+            // STEP 4: Compile source code into raw assembly bytes.
             var assemblyBytes = AssemblyCompiler.Compile(code, parameterTypes, referenceProvider);
 
             // STEP 5: Load assembly into collectible context and create a typed delegate.
