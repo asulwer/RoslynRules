@@ -41,7 +41,7 @@ public sealed class Rule
 | `Priority` | `int` | Execution priority — higher values execute first (default: `0`) |
 | `Timeout` | `TimeSpan?` | Per-rule execution timeout (`null` = no timeout) |
 | `CacheDuration` | `TimeSpan?` | Result caching duration (`null` = disabled) |
-| `DependsOnRuleId` | `Guid?` | Foreign key for rule dependency (data-flow chaining) |
+| `DependsOnRuleId` | `Guid?` | Rule that must succeed before this one runs; otherwise this rule is skipped |
 | `ParentRuleId` | `Guid?` | Foreign key for parent rule (structural nesting) |
 | `ChildRules` | `IList<Rule>` | Child rules evaluated bottom-up before parent |
 | `ParentRule` | `Rule?` | Navigation to parent (EF support) |

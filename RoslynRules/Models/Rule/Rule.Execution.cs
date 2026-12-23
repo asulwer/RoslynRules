@@ -33,6 +33,9 @@ namespace RoslynRules.Models
         /// <returns>Result of the rule evaluation.</returns>
         public RuleResult ExecuteWithContext(RuleContext? context, RuleParameter parameter)
         {
+            if (TrySkipForFailedDependency(context, out var skipped))
+                return skipped;
+
             var sw = Stopwatch.StartNew();
             RuleResult result;
             Exception? exception = null;
@@ -71,6 +74,24 @@ namespace RoslynRules.Models
             context?.StoreResult(Id, result);
 
             return result;
+        }
+
+        /// <summary>
+        /// Skips this rule when the rule it depends on ran in the same context and did not succeed.
+        /// The rule is not evaluated, so no lifecycle events fire and no metrics are recorded. The
+        /// skipped result is stored in the context, which skips this rule's own dependents in turn.
+        /// </summary>
+        private bool TrySkipForFailedDependency(RuleContext? context, out RuleResult skipped)
+        {
+            skipped = default;
+            if (!IsActive || context is null || DependsOnRuleId is not { } dependencyId ||
+                context.GetResult(dependencyId) is not { Success: false })
+                return false;
+
+            skipped = new RuleResult(false, Id, GetLocalizedDescription(), IsActive, SkippedByRuleId: dependencyId);
+            Logger?.LogRuleSkippedByDependency(skipped);
+            context.StoreResult(Id, skipped);
+            return true;
         }
 
         /// <summary>
@@ -291,6 +312,9 @@ namespace RoslynRules.Models
         /// <returns>Task containing the rule evaluation result.</returns>
         public async Task<RuleResult> ExecuteWithContextAsync(RuleContext? context, RuleParameter parameter)
         {
+            if (TrySkipForFailedDependency(context, out var skipped))
+                return skipped;
+
             var sw = Stopwatch.StartNew();
             RuleResult result;
             Exception? exception = null;

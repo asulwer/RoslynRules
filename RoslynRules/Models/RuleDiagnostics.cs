@@ -96,6 +96,16 @@ namespace RoslynRules.Models
         }
 
         /// <summary>
+        /// Logs a rule that was not evaluated because the rule it depends on did not succeed.
+        /// </summary>
+        internal static void LogRuleSkippedByDependency(this ILogger logger, RuleResult result)
+        {
+            logger.LogDebug(RuleSkipped,
+                "[SKIP] {RuleDescription} (Id: {RuleId}) — dependency {DependencyId} did not succeed",
+                result.RuleDescription, result.RuleId, result.SkippedByRuleId);
+        }
+
+        /// <summary>
         /// Logs rule execution at Information level (visible by default in most log configs).
         /// Use this when you want rule results in standard logs, not just Debug output.
         /// </summary>

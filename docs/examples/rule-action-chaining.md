@@ -56,11 +56,11 @@ adultCheck.ChildRules.Add(new Rule
 2. Name check (child)
 3. Valid adult customer (parent expression)
 
-**Failure behavior:** If Age check fails, adultCheck fails immediately. Name check still runs (all children are evaluated).
+**Failure behavior:** If Age check fails, adultCheck fails immediately and Name check does not run.
 
 ### DependsOn (Data-Flow Dependency)
 
-Rule B *depends on* Rule A's output. Rule B can read Rule A's result and makes its own decision. The rules remain independent — Rule A doesn't know about Rule B.
+Rule B *depends on* Rule A. Rule B runs after Rule A, and only if Rule A succeeds. Rule A doesn't know about Rule B.
 
 **Use for:** Multi-stage pipelines where later stages need earlier outputs.
 
@@ -83,9 +83,9 @@ var checkCredit = new Rule
 
 **Execution order:**
 1. Validate customer
-2. Check credit (only after validate customer completes)
+2. Check credit (only if validate customer succeeds)
 
-**Failure behavior:** If validate customer fails, check credit still runs. The upstream rule's `Action` can mutate the shared parameter object, and check credit reads those mutated properties in its `Expression`/`Action`.
+**Failure behavior:** If validate customer fails, throws, or is itself skipped, check credit is skipped: its result has `Success = false` and `SkippedByRuleId` set to validate customer's Id. When validate customer succeeds, its `Action` can mutate the shared parameter object, and check credit reads those properties in its `Expression`/`Action`.
 
 ### Comparison Table
 
@@ -94,7 +94,7 @@ var checkCredit = new Rule
 | Relationship | Structural containment | Data-flow dependency |
 | Direction | Parent knows children | Dependent knows dependency |
 | Execution | Children first, then parent | Dependency first, then dependent |
-| Failure impact | Parent fails if any child fails | Dependent still runs regardless |
+| Failure impact | Parent fails if any child fails | Dependent is skipped (`Success = false`, `SkippedByRuleId` set) |
 | Access to results | Parent cannot read child values | Dependent can read dependency values |
 | Use case | Composite conditions | Multi-stage pipelines |
 | Cycle detection | Child tree validation | Dependency graph validation |
@@ -352,14 +352,13 @@ workflow.Validate();
 
 ### Pattern 1: Gatekeeper Pattern
 
-Use a dependency as a gatekeeper. The dependent rule always runs but checks the gatekeeper's result.
+Use a dependency as a gatekeeper. The dependent rule is skipped unless the gatekeeper succeeds.
 
 ```csharp
 var gatekeeper = new Rule
 {
     Description = "Feature enabled",
     Expression = "FeatureFlags.IsEnabled(\"PremiumFeature\")",
-    Action = "customer.FeatureEnabled = FeatureFlags.IsEnabled(\"PremiumFeature\")",
     IsActive = true
 };
 
@@ -367,7 +366,7 @@ var premiumCheck = new Rule
 {
     Description = "Premium validation",
     DependsOnRuleId = gatekeeper.Id,
-    Expression = "customer.FeatureEnabled && customer.IsPremium",
+    Expression = "customer.IsPremium",
     IsActive = true
 };
 ```

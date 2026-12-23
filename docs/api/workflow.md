@@ -63,7 +63,7 @@ var results = workflow.Execute(parameter);
 
 ### `ExecuteParallel(RuleParameter)`
 
-Parallel execution. Rules with dependencies execute after their dependencies complete.
+Parallel execution. Rules with dependencies execute after their dependencies complete, and are skipped if a dependency does not succeed.
 
 ```csharp
 var results = workflow.ExecuteParallel(parameter);

@@ -33,6 +33,7 @@ public readonly record struct RuleResult
 | `Value` | `object?` | Return value from Action (if any) |
 | `Exception` | `Exception?` | Exception if execution failed |
 | `ChildResults` | `IReadOnlyList<RuleResult>` | Nested results from child rules |
+| `SkippedByRuleId` | `Guid?` | If the rule was skipped because its dependency did not succeed, that dependency's Id |
 | `FirstFailure` | `RuleResult?` | First failing child (or `null` if all passed) |
 | `AllFailures` | `IEnumerable<RuleResult>` | Direct failing children (not recursive) |
 

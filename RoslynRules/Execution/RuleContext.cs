@@ -33,8 +33,9 @@ namespace RoslynRules.Execution
         /// <returns>The rule result, or null if not found.</returns>
         public RuleResult? GetResult(Guid ruleId)
         {
-            _results.TryGetValue(ruleId, out var result);
-            return result;
+            // RuleResult is a struct, so a miss must be turned into null explicitly;
+            // returning the out value would look like a failed result.
+            return _results.TryGetValue(ruleId, out var result) ? result : null;
         }
 
         /// <summary>
