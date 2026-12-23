@@ -19,7 +19,7 @@ public static class PriorityOrderingDemo
         };
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        wf.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        wf.Compile(compileParam);
 
         var param = new RuleParameter("customer", typeof(Customer), DemoRunner.Customers.First());
         var results = wf.Execute(param).ToArray();

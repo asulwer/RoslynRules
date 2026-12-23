@@ -1,9 +1,11 @@
 using Microsoft.CodeAnalysis;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Runtime.CompilerServices;
 
 namespace RoslynRules.Compiler
 {
@@ -25,6 +27,13 @@ namespace RoslynRules.Compiler
     {
         private readonly HashSet<string> _allowedAssemblyNames;
         private readonly HashSet<string> _blockedAssemblyNames;
+
+        // Listed names that this app does not have, so that it does not look for them for every rule.
+        private static readonly ConcurrentDictionary<string, bool> NotFound = new(StringComparer.OrdinalIgnoreCase);
+
+        // Reading an assembly takes far longer than compiling a rule, so every rule uses the same reference.
+        // Does not keep an assembly alive that could be unloaded.
+        private static readonly ConditionalWeakTable<Assembly, MetadataReference?> References = new();
 
         /// <summary>
         /// The default safe whitelist. Core .NET types, LINQ, JSON, and Roslyn compiler internals.
@@ -88,50 +97,76 @@ namespace RoslynRules.Compiler
         /// <param name="whitelist">Assembly names to allow (partial match, case-insensitive).</param>
         public AssemblyReferenceProvider(IEnumerable<string> whitelist)
         {
-            _allowedAssemblyNames = new HashSet<string>(
-                whitelist.Select(n => n.ToLowerInvariant()));
-            _blockedAssemblyNames = new HashSet<string>(
-                KnownDangerousAssemblies.Select(n => n.ToLowerInvariant()));
+            _allowedAssemblyNames = new HashSet<string>(whitelist, StringComparer.OrdinalIgnoreCase);
+            _blockedAssemblyNames = new HashSet<string>(KnownDangerousAssemblies, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>
-        /// Builds metadata references from the current AppDomain,
-        /// filtered to only whitelisted assemblies.
+        /// Builds metadata references to the allowed assemblies. Those that are listed by name are loaded
+        /// when needed; others that match are only included when the app has already loaded them.
         /// </summary>
-        public List<MetadataReference> BuildReferences()
+        public List<MetadataReference> BuildReferences() => BuildReferences(Type.EmptyTypes);
+
+        /// <summary>
+        /// Builds metadata references to the allowed assemblies and to those needed to use the parameters.
+        /// </summary>
+        internal List<MetadataReference> BuildReferences(IEnumerable<Type> parameterTypes)
         {
-            var references = new List<MetadataReference>();
+            // One assembly for each name. Those of the parameters come first: when an app has loaded several
+            // versions, rules have to use the one that the parameter comes from.
+            var assemblies = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+            var parameters = parameterTypes.Select(ParameterAssemblies.Of).ToArray();
 
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (var assembly in parameters.SelectMany(p => p.Own))
+                assemblies.TryAdd(NameOf(assembly), assembly);
+
+            foreach (var assembly in parameters.SelectMany(p => p.Exposed))
             {
-                if (asm.IsDynamic || string.IsNullOrEmpty(asm.Location))
-                    continue;
+                if (!IsBlocked(NameOf(assembly)))
+                    assemblies.TryAdd(NameOf(assembly), assembly);
+            }
 
-                var name = asm.GetName().Name ?? "";
-                var lowerName = name.ToLowerInvariant();
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var name = NameOf(assembly);
+                if (!assembly.IsDynamic && IsAllowed(name) && !IsBlocked(name))
+                    assemblies.TryAdd(name, assembly);
+            }
 
-                // Skip known dangerous assemblies
-                if (IsBlocked(lowerName))
+            foreach (var name in _allowedAssemblyNames)
+            {
+                if (!assemblies.ContainsKey(name) && !IsBlocked(name) && !NotFound.ContainsKey(name))
                 {
-                    continue;
-                }
-
-                // Include if whitelisted
-                if (IsAllowed(lowerName))
-                {
-                    references.Add(MetadataReference.CreateFromFile(asm.Location));
+                    if (ParameterAssemblies.TryLoad(new AssemblyName(name)) is { } assembly)
+                        assemblies.TryAdd(name, assembly);
+                    else
+                        NotFound.TryAdd(name, true);
                 }
             }
 
-            return references;
+            return assemblies.Values.Select(a => References.GetValue(a, CreateReference)).OfType<MetadataReference>().ToList();
+        }
+
+        private static string NameOf(Assembly assembly) => assembly.GetName().Name ?? "";
+
+        private static unsafe MetadataReference? CreateReference(Assembly assembly)
+        {
+            if (!string.IsNullOrEmpty(assembly.Location))
+                return MetadataReference.CreateFromFile(assembly.Location);
+
+            // There is no file for assemblies in a single-file app, or loaded from memory.
+            return assembly.TryGetRawMetadata(out var metadata, out var length)
+                ? AssemblyMetadata.Create(ModuleMetadata.CreateFromMetadata((IntPtr)metadata, length)).GetReference()
+                : null;
         }
 
         /// <summary>
-        /// Adds a custom assembly to the whitelist at runtime.
+        /// Adds a custom assembly to the whitelist at runtime. Not needed for the types of a rule's parameter
+        /// and its public members, which rules can always use.
         /// </summary>
         public void AllowAssembly(string assemblyName)
         {
-            _allowedAssemblyNames.Add(assemblyName.ToLowerInvariant());
+            _allowedAssemblyNames.Add(assemblyName);
         }
 
         /// <summary>
@@ -139,17 +174,13 @@ namespace RoslynRules.Compiler
         /// </summary>
         public void BlockAssembly(string assemblyName)
         {
-            _blockedAssemblyNames.Add(assemblyName.ToLowerInvariant());
+            _blockedAssemblyNames.Add(assemblyName);
         }
 
-        private bool IsAllowed(string lowerName)
-        {
-            return _allowedAssemblyNames.Any(w => lowerName.Contains(w));
-        }
+        private bool IsAllowed(string name)
+            => _allowedAssemblyNames.Any(allowed => name.Contains(allowed, StringComparison.OrdinalIgnoreCase));
 
-        private bool IsBlocked(string lowerName)
-        {
-            return _blockedAssemblyNames.Any(b => lowerName.Contains(b));
-        }
+        private bool IsBlocked(string name)
+            => _blockedAssemblyNames.Any(blocked => name.Contains(blocked, StringComparison.OrdinalIgnoreCase));
     }
 }

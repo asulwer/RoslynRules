@@ -17,7 +17,7 @@ public static class TemplateInstantiationDemo
 
         var values = new Dictionary<string, object> { ["minAge"] = 21 };
         var workflow = new Workflow { Rules = { template.Instantiate(values) } };
-        workflow.Compile(new RuleParameter("customer", typeof(Customer)), null, DemoRunner.ReferenceProvider);
+        workflow.Compile(new RuleParameter("customer", typeof(Customer)));
 
         var param = new RuleParameter("customer", typeof(Customer), DemoRunner.Customers.First(c => c.Age >= 21));
         var result = workflow.Execute(param).Single();

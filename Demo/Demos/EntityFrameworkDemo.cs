@@ -31,7 +31,7 @@ public static class EntityFrameworkDemo
 
         // ── Compile and execute ──
         var compileParams = new RuleParameter("items", typeof(List<GroceryItem>));
-        workflow.Compile(compileParams, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParams);
 
         foreach (var list in lists)
         {

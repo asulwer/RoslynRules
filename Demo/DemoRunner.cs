@@ -11,15 +11,6 @@ public static class DemoRunner
     public static List<Customer> Customers { get; } = new();
     public static int Section { get; private set; } = 0;
 
-    public static RoslynRules.Compiler.AssemblyReferenceProvider ReferenceProvider { get; }
-
-    static DemoRunner()
-    {
-        // Add Demo assembly to whitelist so expressions can resolve Customer, Order types
-        ReferenceProvider = new RoslynRules.Compiler.AssemblyReferenceProvider(
-            RoslynRules.Compiler.AssemblyReferenceProvider.DefaultWhitelist.Concat(new[] { "Demo", "Microsoft.EntityFrameworkCore" }));
-    }
-
     public static void LoadCustomers()
     {
         // Resolve relative to the app's base directory (where Data/Customers.json is copied)

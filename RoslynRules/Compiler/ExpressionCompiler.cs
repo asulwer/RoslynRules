@@ -130,7 +130,7 @@ namespace RoslynRules.Compiler
                 additionalNamespaces);
 
             // STEP 4: Compile source code into raw assembly bytes with sandboxing.
-            var assemblyBytes = AssemblyCompiler.Compile(code, referenceProvider);
+            var assemblyBytes = AssemblyCompiler.Compile(code, parameterTypes, referenceProvider);
 
             // STEP 5: Load assembly into collectible context and create a typed delegate.
             lock (_lock)

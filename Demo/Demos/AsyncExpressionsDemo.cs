@@ -15,7 +15,7 @@ public static class AsyncExpressionsDemo
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
         var workflow = new Workflow { Rules = { rule } };
-        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParam);
 
         var customer = DemoRunner.Customers.First();
         var param = new RuleParameter("customer", typeof(Customer), customer);

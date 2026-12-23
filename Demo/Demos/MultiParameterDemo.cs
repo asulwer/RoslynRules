@@ -14,8 +14,6 @@ public static class MultiParameterDemo
     {
         Console.WriteLine("\n--- Wrapper Parameter Rules ---");
 
-        var referenceProvider = DemoRunner.ReferenceProvider;
-
         // Example 1: Two values bundled into one wrapper object.
         var rule1 = new Rule
         {
@@ -26,7 +24,7 @@ public static class MultiParameterDemo
 
         var compileParam1 = new RuleParameter("order", typeof(PurchaseRequest));
         var workflow1 = new Workflow { Rules = { rule1 } };
-        workflow1.Compile(compileParam1, null, referenceProvider);
+        workflow1.Compile(compileParam1);
 
         var executeParam1 = new RuleParameter("order", typeof(PurchaseRequest),
             new PurchaseRequest { Price = 9.99m, Quantity = 5 });
@@ -43,7 +41,7 @@ public static class MultiParameterDemo
 
         var compileParam2 = new RuleParameter("person", typeof(PersonInfo));
         var workflow2 = new Workflow { Rules = { rule2 } };
-        workflow2.Compile(compileParam2, null, referenceProvider);
+        workflow2.Compile(compileParam2);
 
         var executeParam2 = new RuleParameter("person", typeof(PersonInfo),
             new PersonInfo { Name = "Alice", Age = 25 });

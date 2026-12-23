@@ -25,10 +25,11 @@ namespace RoslynRules.Compiler
         /// Compiles C# source code into an in-memory assembly.
         /// </summary>
         /// <param name="code">The C# source code to compile.</param>
+        /// <param name="parameterTypes">Types of the parameters, which the code can always use.</param>
         /// <param name="referenceProvider">Optional custom reference provider for sandboxing. Defaults to safe whitelist.</param>
         /// <returns>The compiled assembly bytes.</returns>
         /// <exception cref="InvalidOperationException">Thrown when compilation produces errors.</exception>
-        public static byte[] Compile(string code, AssemblyReferenceProvider? referenceProvider = null)
+        public static byte[] Compile(string code, Type[] parameterTypes, AssemblyReferenceProvider? referenceProvider = null)
         {
             var provider = referenceProvider ?? _defaultProvider;
             var assemblyName = $"ExpressionAssembly{System.Threading.Interlocked.Increment(ref _assemblyCounter)}";
@@ -37,7 +38,7 @@ namespace RoslynRules.Compiler
             var syntaxTree = CSharpSyntaxTree.ParseText(code);
 
             // Gather all assembly references needed for compilation.
-            var references = provider.BuildReferences();
+            var references = provider.BuildReferences(parameterTypes);
 
             // Create the Roslyn compilation.
             var compilation = CSharpCompilation.Create(

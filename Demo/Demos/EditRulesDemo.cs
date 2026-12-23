@@ -13,7 +13,7 @@ public static class EditRulesDemo
         var adult = new Rule { Description = "Adult", Expression = "customer.Age >= 18" };
         var discount = new Rule { Description = "Discount", Expression = "customer.IsVip", DependsOnRuleId = adult.Id };
         var workflow = new Workflow { Rules = { adult, discount } };
-        workflow.Compile(new RuleParameter("customer", typeof(Customer)), null, DemoRunner.ReferenceProvider);
+        workflow.Compile(new RuleParameter("customer", typeof(Customer)));
 
         var customer = new RuleParameter("customer", typeof(Customer), new Customer { Name = "Alice", Age = 40, IsVip = true });
 

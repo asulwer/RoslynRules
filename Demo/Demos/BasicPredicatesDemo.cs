@@ -19,7 +19,7 @@ public static class BasicPredicatesDemo
         // Compile once, execute multiple times
         var compileParam = new RuleParameter("customer", typeof(Customer));
         var workflow = new Workflow { Rules = { rule } };
-        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParam);
 
         var param = new RuleParameter("customer", typeof(Customer), adult);
         var result = workflow.Execute(rule.Id, param);

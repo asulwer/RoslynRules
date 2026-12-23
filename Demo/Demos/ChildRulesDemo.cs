@@ -20,7 +20,7 @@ public static class ChildRulesDemo
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
         var workflow = new Workflow { Rules = { parent } };
-        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParam);
 
         var premium = DemoRunner.Customers.First(c => c.IsVip && c.Orders.Count > 0 && c.IsActive);
         var param = new RuleParameter("customer", typeof(Customer), premium);

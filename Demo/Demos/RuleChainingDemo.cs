@@ -19,7 +19,7 @@ public static class RuleChainingDemo
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
         var workflow = new Workflow { Rules = { discountRule } };
-        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParam);
 
         var param = new RuleParameter("customer", typeof(Customer), vip);
         var result = workflow.Execute(discountRule.Id, param);

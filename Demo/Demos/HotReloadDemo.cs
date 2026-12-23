@@ -22,8 +22,7 @@ public static class HotReloadDemo
             using var reloader = WorkflowReloader.Watch(
                 file,
                 new RuleParameter("customer", typeof(Customer)),
-                path => JsonRuleLoader.LoadWorkflowFromFile(path),
-                referenceProvider: DemoRunner.ReferenceProvider);
+                path => JsonRuleLoader.LoadWorkflowFromFile(path));
 
             using var changed = new SemaphoreSlim(0);
             reloader.Reloaded += (_, _) => { Console.WriteLine("  Reloaded"); changed.Release(); };
