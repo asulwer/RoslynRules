@@ -24,7 +24,7 @@ public static class ProfilerDemo
                 new Rule { Description = "VIP", Expression = "customer.IsVip" }
             }
         };
-        workflow.Compile(new RuleParameter("customer", typeof(Customer)), null, DemoRunner.ReferenceProvider);
+        workflow.Compile(new RuleParameter("customer", typeof(Customer)));
         var customer = new RuleParameter("customer", typeof(Customer), new Customer { Name = "Alice", Age = 40, IsActive = true });
 
         using var session = ProfilerSession.Start(workflow);

@@ -15,7 +15,7 @@ public static class CustomTypesDemo
 
         var compileParam = new RuleParameter("customer", typeof(Customer));
         var workflow = new Workflow { Rules = { rule } };
-        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParam);
 
         var bigSpender = DemoRunner.Customers.First(c => c.Orders.Any(o => o.Total > 200));
         var param = new RuleParameter("customer", typeof(Customer), bigSpender);

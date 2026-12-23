@@ -9,7 +9,9 @@ nav_order: 17
 
 # AssemblyReferenceProvider
 
-Controls which assemblies are available to compiled expressions. Used for sandboxing.
+Controls which assemblies are available to compiled expressions, so that a rule can't use unrelated ones by accident.
+
+You usually don't need it. Rules can always use the **type of their parameter** and the types its public members, base types and interfaces use, for example `customer.Address.Region`. Use a provider to allow other assemblies, or to block some.
 
 ```csharp
 public class AssemblyReferenceProvider
@@ -21,7 +23,8 @@ public class AssemblyReferenceProvider
 
 The default provider includes a safe whitelist of common assemblies (`DefaultWhitelist`) and
 excludes a set of known dangerous assemblies (`KnownDangerousAssemblies`). Matching is a
-case-insensitive substring (`Contains`) match against each loaded assembly's name.
+case-insensitive substring (`Contains`) match against each loaded assembly's name. Assemblies listed
+by their full name are loaded when a rule is compiled, so rules don't depend on what the app used before.
 
 **Included by default (`DefaultWhitelist`):**
 - `System.Runtime`
@@ -42,7 +45,7 @@ case-insensitive substring (`Contains`) match against each loaded assembly's nam
 - `Microsoft.CSharp`
 - `Microsoft.CodeAnalysis.CSharp.Scripting`
 
-**Excluded (`KnownDangerousAssemblies`, always blocked):**
+**Excluded (`KnownDangerousAssemblies`, blocked even when the parameter exposes one of their types):**
 - `System.IO` — file system access
 - `System.IO.FileSystem` — file system access
 - `System.Diagnostics.Process` — process execution
@@ -63,10 +66,10 @@ case-insensitive substring (`Contains`) match against each loaded assembly's nam
 
 ```csharp
 var provider = new AssemblyReferenceProvider();
-provider.AllowAssembly("MyCompany.Models");
+provider.AllowAssembly("MyCompany.Helpers"); // not needed for the parameter's own type
 
 var del = compiler.Compile<Func<Customer, bool>>(
-    "customer.Name.Length > 0",
+    "MyCompany.Helpers.Names.IsValid(customer.Name)",
     new[] { "customer" },
     referenceProvider: provider
 );

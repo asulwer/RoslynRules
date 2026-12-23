@@ -22,7 +22,7 @@ public static class ExpandoObjectDemo
 
         var compileParam = new RuleParameter("data", typeof(Dictionary<string, object>));
         var workflow = new Workflow { Rules = { rule } };
-        workflow.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        workflow.Compile(compileParam);
 
         var param = new RuleParameter("data", typeof(Dictionary<string, object>), data);
         var result = workflow.Execute(rule.Id, param);

@@ -20,7 +20,7 @@ public static class WorkflowCompileDemo
 
         // Compile once with type-only parameters (values can be null/default)
         var compileParams = new RuleParameter("customer", typeof(Customer));
-        wf.Compile(compileParams, null, DemoRunner.ReferenceProvider);
+        wf.Compile(compileParams);
 
         // Execute multiple times with different instances
         var adult = DemoRunner.Customers.First(c => c.Age >= 18 && c.IsActive && c.Orders.Count > 0);

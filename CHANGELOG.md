@@ -24,10 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rules compile about twice as fast, because they share the assemblies they refer to instead of reading them again for each rule
 - Running a workflow with 315 rules takes about half the time and less than half the memory it did, because the order is only worked out when rules change
 
 ### Fixed
 
+- **Rules can use the types of your app without setup.** A rule whose parameter type was defined in the app did not compile unless its assembly was allowed with `AssemblyReferenceProvider.AllowAssembly`. The parameter's type, and the types its public members use, now always work
+- Rules did not compile at all in apps published as a single file
+- Whether a rule could use `Regex` and other allowed types depended on whether the app had already used them
 - A rule whose text was edited after the build could run its old build-time code
 - A rule without build-time code could succeed without its expression being checked, if it had child rules
 - A rule whose action did not compile could still run and succeed

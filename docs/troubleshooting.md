@@ -14,17 +14,25 @@ Common issues and solutions.
 
 ### "The type or namespace name 'X' could not be found"
 
-**Cause:** Your expression references a type that isn't in the default assembly whitelist.
+**Cause:** Your expression mentions a type that rules don't know. The type of the parameter, and the types its public members use, always work.
 
-**Fix:** Add the assembly to `AssemblyReferenceProvider`:
+**Fix:** For any other type, write its full name or pass its namespace, and allow its assembly:
 ```csharp
-var provider = new AssemblyReferenceProvider(new[] {
-    "System",
-    "System.Core",
-    "MyApp.Models"  // Your assembly
-});
-workflow.Compile(parameters, referenceProvider: provider);
+var provider = new AssemblyReferenceProvider();
+provider.AllowAssembly("MyApp.Helpers");
+
+workflow.Compile(parameter, additionalNamespaces: new[] { "MyApp.Helpers" }, referenceProvider: provider);
 ```
+
+Extension methods need their namespace too, even for the parameter's own type.
+
+---
+
+### "X is inaccessible due to its protection level"
+
+**Cause:** The type of the parameter, or a member the expression uses, is not `public`.
+
+**Fix:** Make it `public`. Rules are compiled into their own assembly, so they can't see `internal` types.
 
 ---
 

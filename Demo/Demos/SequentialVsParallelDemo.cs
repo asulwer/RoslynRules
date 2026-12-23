@@ -21,7 +21,7 @@ public static class SequentialVsParallelDemo
 
         var customer = DemoRunner.Customers.First(c => c.Age >= 18 && c.IsActive && c.Orders.Count > 0);
         var compileParam = new RuleParameter("customer", typeof(Customer));
-        wf.Compile(compileParam, null, DemoRunner.ReferenceProvider);
+        wf.Compile(compileParam);
 
         var param = new RuleParameter("customer", typeof(Customer), customer);
 

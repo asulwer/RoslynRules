@@ -64,6 +64,8 @@ public class Customer
 }
 ```
 
+Types used in rules must be `public`. Rules can use the parameter's type and everything it exposes without further setup.
+
 ### 2. Author your rules
 
 ```csharp
