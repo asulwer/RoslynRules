@@ -454,6 +454,10 @@ var rule = new Rule
 // If execution exceeds 10s, RuleTimeoutException is thrown
 ```
 
+This works in all methods, with and without `await`. The caller stops waiting, and the rule does not go on to its next step. Code that is already running can't be interrupted: an endless loop keeps using a thread until the app ends.
+
+A rule with a `Timeout` runs on a background thread, so it can't touch the user interface of a desktop app.
+
 ## Validation Before Compile
 
 ```csharp

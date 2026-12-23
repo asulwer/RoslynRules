@@ -415,20 +415,9 @@ namespace RoslynRules.Execution
             RuleResult result;
             try
             {
-                if (Timeout.HasValue)
-                {
-                    // If timeout is configured, wrap execution in a timed task
-                    using var cts = new CancellationTokenSource((int)Timeout.Value.TotalMilliseconds);
-                    var task = ExecuteCoreAsyncInternal(context, parameter, cts.Token);
-                    var completed = await Task.WhenAny(task, Task.Delay(Timeout.Value, cts.Token));
-                    if (completed != task)
-                        throw new RuleTimeoutException(Id, Timeout.Value);
-                    result = await task;
-                }
-                else
-                {
-                    result = await ExecuteCoreAsyncInternal(context, parameter, CancellationToken.None);
-                }
+                result = Timeout.HasValue
+                    ? await ExecuteWithTimeoutAsync(context, parameter, Timeout.Value)
+                    : await ExecuteCoreAsyncInternal(context, parameter, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -438,6 +427,26 @@ namespace RoslynRules.Execution
 
             CompleteEvaluated(result, cacheKey, start);
             return result;
+        }
+
+        /// <summary>
+        /// Runs the rule on a worker thread and abandons it if the timeout elapses first. Code without await
+        /// would otherwise keep the caller busy until it is done, however long that takes.
+        /// </summary>
+        private async Task<RuleResult> ExecuteWithTimeoutAsync(RuleContext? context, RuleParameter parameter, TimeSpan timeout)
+        {
+            using var stopRule = new CancellationTokenSource();
+            using var stopTimer = new CancellationTokenSource();
+            var workTask = Task.Run(() => ExecuteCoreAsyncInternal(context, parameter, stopRule.Token), stopRule.Token);
+
+            if (await Task.WhenAny(workTask, Task.Delay(timeout, stopTimer.Token)) != workTask)
+            {
+                stopRule.Cancel(); // before its next child rule, expression or action
+                throw new RuleTimeoutException(Id, timeout);
+            }
+
+            stopTimer.Cancel();
+            return await workTask;
         }
 
         /// <summary>

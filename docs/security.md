@@ -133,6 +133,8 @@ var rule = new Rule
 };
 ```
 
+The caller stops waiting after the timeout. The loop itself can't be stopped and keeps using a thread until the app ends.
+
 ---
 
 ## Dependency Patterns

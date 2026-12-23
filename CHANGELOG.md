@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rules did not compile at all in apps published as a single file
 - `RulePredicates` and `RuleTemplate` wrote some values incorrectly: fractional numbers followed the server's culture, UTC dates were converted to local time, and `TimeSpan`, `DateTimeOffset`, combined flags and text with line breaks did not compile. A value that cannot be written into an expression now throws `ArgumentException`
 - **Cached rules could return another input's result.** Tuples, public fields, `JsonElement`, dates that differ by less than a second and some lists of text were treated as equal. The result of a rule whose action changes its parameter was stored for the changed value. A value that cannot be compared reliably is no longer cached; see [Result Caching](docs/api/result-caching.md)
+- `Timeout` did not work in the async methods for rules without `await`: the caller waited until the rule was done, however long that took
 - A release could publish packages with different versions, which then depended on a version of `RoslynRules` that does not exist
 - Whether a rule could use `Regex` and other allowed types depended on whether the app had already used them
 - A rule whose text was edited after the build could run its old build-time code
