@@ -19,7 +19,7 @@ namespace RoslynRules.Models
         /// <br/><br/>
         /// <b>Note:</b> This method only validates <i>syntax</i>, not semantics.
         /// Undefined variables or missing types will pass syntax validation but fail
-        /// at compile time. Use <see cref="ValidateSemantics">ValidateSemantics</see>
+        /// at compile time. Use <c>ValidateSemantics</c>
         /// for full semantic validation (requires a compiler and parameters).
         /// </summary>
         /// <exception cref="RuleValidationException">Thrown when structural or syntax validation fails.</exception>

@@ -462,7 +462,7 @@ namespace RoslynRules.Models
         /// Rules with DependsOnRuleId execute after their dependencies.
         /// Use this when rules are simple and overhead of parallelism isn't worth it.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values passed to each rule.</param>
+        /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <returns>Enumerable of results, one per evaluated rule.</returns>
         public IEnumerable<RuleResult> Execute(RuleParameter parameter)
         {
@@ -484,8 +484,8 @@ namespace RoslynRules.Models
         /// Child rules within a parent still execute sequentially (bottom-up dependency).
         /// Use this when rules are complex, numerous, or CPU-intensive.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values passed to each rule.</param>
-        /// <returns>Array of results in rule order.</returns>
+        /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
+        /// <returns>Array of results in the order the rules run.</returns>
         public RuleResult[] ExecuteParallel(RuleParameter parameter)
         {
             if (!IsActive)
@@ -533,7 +533,7 @@ namespace RoslynRules.Models
         /// Use this when rules contain async I/O (database lookups, HTTP calls)
         /// or when consuming results via await foreach.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values passed to each rule.</param>
+        /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
         /// <returns>Enumerable of async results, one per evaluated rule.</returns>
         public async IAsyncEnumerable<RuleResult> ExecuteAsync(
@@ -560,9 +560,9 @@ namespace RoslynRules.Models
         /// Properly awaits async expressions in rules.
         /// Use this for maximum performance with async I/O-bound rules.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values.</param>
+        /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <param name="cancellationToken">Stops the run before the next step of each rule. Code that is already running is not interrupted.</param>
-        /// <returns>Array of results in rule order.</returns>
+        /// <returns>Array of results in the order the rules run.</returns>
         public async Task<RuleResult[]> ExecuteParallelAsync(
             RuleParameter parameter,
             CancellationToken cancellationToken = default)
@@ -594,7 +594,7 @@ namespace RoslynRules.Models
         /// Useful for processing large rule sets in batches rather than one at a time.
         /// Supports cancellation and respects priority ordering within each batch.
         /// </summary>
-        /// <param name="parameters">Runtime parameter values.</param>
+        /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <param name="bufferSize">Number of rules to evaluate per batch.</param>
         /// <param name="cancellationToken">Stops the run before the next step of each rule. Code that is already running is not interrupted.</param>
         /// <returns>IAsyncEnumerable of result arrays, one chunk per yield.</returns>

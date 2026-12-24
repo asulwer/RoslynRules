@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `AddOrUpdateWorkflowAsync` and `WorkflowEntity.FromDomainModel` save a workflow with Entity Framework, including the order of its rules
 - The source generator compiles child rules and rules with only an action from JSON files, and reports files it can't read (`RR0003`) and rules without any code (`RR0004`). It skipped them silently
+- The packages contain the code comments for IntelliSense, and symbols with links to the source code for debugging
+- The file version of every DLL shows the release it belongs to. Package `1.0.261223.2344` would have `1.26.1223.2344`. It was always `1.0.0.0`
 - JSON files for the source generator no longer need a `CompilerVisibleItemMetadata` line in the project. An existing one can stay
 
 ### Fixed

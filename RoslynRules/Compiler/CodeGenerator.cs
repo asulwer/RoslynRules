@@ -85,7 +85,7 @@ public static class ExpressionAssembly
         /// <summary>
         /// Builds the method signature line, e.g.:
         /// "public static bool Evaluate(Customer customer)"
-        /// or "public static async Task<bool> Evaluate(Customer customer)" for async.
+        /// or "public static async Task&lt;bool> Evaluate(Customer customer)" for async.
         /// </summary>
         private static string BuildMethodSignature(Type returnType, string[] parameterNames, Type[] parameterTypes, bool isAsync = false)
         {

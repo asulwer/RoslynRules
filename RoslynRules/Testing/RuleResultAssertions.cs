@@ -6,7 +6,7 @@ using System.Linq;
 namespace RoslynRules.Testing
 {
     /// <summary>
-    /// Fluent assertion extensions for <see cref="RuleResult">.
+    /// Fluent assertion extensions for <see cref="RuleResult"/>.
     /// Provides a built-in, dependency-free way to assert rule behavior in tests.
     /// </summary>
     public static class RuleResultAssertions

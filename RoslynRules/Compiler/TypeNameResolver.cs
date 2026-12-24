@@ -7,7 +7,7 @@ using System.Text;
 namespace RoslynRules.Compiler
 {
     /// <summary>
-    /// Converts CLR <see cref="Type"/u003e instances into C#-friendly type name strings.
+    /// Converts CLR <see cref="Type"/> instances into C#-friendly type name strings.
     /// Handles primitives, generics, arrays, and fully-qualified names.
     /// </summary>
     internal static class TypeNameResolver

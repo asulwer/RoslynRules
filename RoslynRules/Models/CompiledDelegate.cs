@@ -36,8 +36,8 @@ namespace RoslynRules.Models
     /// <summary>
     /// Typed compiled delegate for functions with 1 parameter returning a value.
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
-    /// <typename="TReturn">Return type.</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
+    /// <typeparam name="TReturn">Return type.</typeparam>
     internal sealed class CompiledFunc<TParam, TReturn> : CompiledDelegate
     {
         private readonly Func<TParam, TReturn> _delegate;
@@ -57,7 +57,7 @@ namespace RoslynRules.Models
     /// <summary>
     /// Typed compiled delegate for actions with 1 parameter (void return).
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
     internal sealed class CompiledAction<TParam> : CompiledDelegate
     {
         private readonly Action<TParam> _delegate;
@@ -76,11 +76,11 @@ namespace RoslynRules.Models
     }
 
     /// <summary>
-    /// Typed compiled delegate for async functions with 1 parameter returning Task<TReturn>.
+    /// Typed compiled delegate for async functions with 1 parameter returning Task&lt;TReturn>.
     /// The Invoke method unwraps the task and returns the result synchronously.
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
-    /// <typename="TReturn">Return type (inside Task).</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
+    /// <typeparam name="TReturn">Return type (inside Task).</typeparam>
     internal sealed class CompiledAsyncFunc<TParam, TReturn> : CompiledAsyncDelegate
     {
         private readonly Func<TParam, Task<TReturn>> _delegate;
@@ -114,7 +114,7 @@ namespace RoslynRules.Models
     /// <summary>
     /// Typed compiled delegate for async actions with 1 parameter returning Task.
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
     internal sealed class CompiledAsyncAction<TParam> : CompiledAsyncDelegate
     {
         private readonly Func<TParam, Task> _delegate;
@@ -210,7 +210,7 @@ namespace RoslynRules.Models
     /// <summary>
     /// Factory that creates the appropriate CompiledDelegate wrapper from a raw Delegate.
     /// Supports single and multiple input parameters.
-    /// Automatically detects async delegates (returning Task or Task<T>) and wraps accordingly.
+    /// Automatically detects async delegates (returning Task or Task&lt;T>) and wraps accordingly.
     /// </summary>
     internal static class CompiledDelegateFactory
     {
@@ -218,7 +218,7 @@ namespace RoslynRules.Models
         /// Wraps a raw Delegate in a typed CompiledDelegate for fast invocation.
         /// Supports single and multi-parameter delegates.
         /// For multi-parameter delegates, uses DynamicInvoke (slower but necessary).
-        /// Detects async signatures (Task/Task<T> return types) automatically.
+        /// Detects async signatures (Task/Task&lt;T> return types) automatically.
         /// </summary>
         /// <param name="del">The raw compiled delegate.</param>
         /// <returns>A CompiledDelegate wrapper.</returns>
