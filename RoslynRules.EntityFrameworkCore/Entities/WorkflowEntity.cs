@@ -40,11 +40,86 @@ public class WorkflowEntity
             Version = Models.RuleVersion.Parse(Version)
         };
 
-        foreach (var ruleEntity in Rules.Where(r => r.ParentRuleId == null))
+        foreach (var ruleEntity in Rules.Where(r => r.ParentRuleId == null).OrderBy(r => r.Position))
         {
             workflow.Rules.Add(ruleEntity.ToDomainModel());
         }
 
         return workflow;
+    }
+
+    /// <summary>
+    /// Creates entities for a new workflow and all its rules. For one that can already be in the database, use
+    /// <see cref="DbContextExtensions.AddOrUpdateWorkflowAsync"/>.
+    /// </summary>
+    public static WorkflowEntity FromDomainModel(Models.Workflow workflow)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+
+        var entity = new WorkflowEntity { Id = workflow.Id };
+        entity.UpdateFrom(workflow);
+        return entity;
+    }
+
+    /// <summary>
+    /// Makes this entity the same as the workflow. All its rules must be loaded.
+    /// </summary>
+    /// <returns>The rules that the workflow no longer has. They still have to be deleted.</returns>
+    internal List<RuleEntity> UpdateFrom(Models.Workflow workflow)
+    {
+        Description = workflow.Description;
+        IsActive = workflow.IsActive;
+        ModifiedBy = workflow.ModifiedBy;
+        CreatedAt = workflow.CreatedAt;
+        ModifiedAt = workflow.ModifiedAt;
+        Version = workflow.Version.ToString();
+
+        // Child rules can be in both collections.
+        var existing = new Dictionary<Guid, RuleEntity>();
+        void Collect(IEnumerable<RuleEntity> rules)
+        {
+            foreach (var rule in rules)
+            {
+                if (existing.TryAdd(rule.Id, rule))
+                    Collect(rule.ChildRules);
+            }
+        }
+        Collect(Rules);
+
+        var all = new List<RuleEntity>();
+        List<RuleEntity> Update(IEnumerable<Models.Rule> rules, RuleEntity? parent)
+        {
+            var level = new List<RuleEntity>();
+            foreach (var rule in rules)
+            {
+                if (!existing.TryGetValue(rule.Id, out var entity))
+                    entity = new RuleEntity { Id = rule.Id };
+
+                entity.CopyFrom(rule, position: level.Count);
+                entity.ParentRule = parent;
+                entity.ParentRuleId = parent?.Id;
+
+                // Child rules belong to the workflow as well. That way they are loaded and deleted with it.
+                entity.Workflow = this;
+                entity.WorkflowId = Id;
+
+                level.Add(entity);
+                all.Add(entity);
+                Replace(entity.ChildRules, Update(rule.ChildRules, entity));
+            }
+            return level;
+        }
+        Update(workflow.Rules, parent: null);
+        Replace(Rules, all);
+        return existing.Values.Except(all).ToList();
+
+        // Changes only what is different, because Entity Framework may be tracking the collection.
+        static void Replace(ICollection<RuleEntity> current, List<RuleEntity> wanted)
+        {
+            foreach (var rule in current.Except(wanted).ToList())
+                current.Remove(rule);
+            foreach (var rule in wanted.Except(current).ToList())
+                current.Add(rule);
+        }
     }
 }

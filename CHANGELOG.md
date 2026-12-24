@@ -13,17 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Entity Framework: existing databases need a migration.** `RuleEntity` has a new required column `Position`, which keeps the order of rules with the same priority and of child rules. Existing rows get `0` and keep their current order
+- New `RuleEntity` objects have priority `0`, like new rules. It was `50`
+- Entity Framework on SQL Server stores `Timeout` and `CacheDuration` as `bigint`, because `time` ends at 24 hours
 - `ExecuteParallelAsync` returns results in the order the rules run, like all other methods. It returned them in the order they were added
 - `ExecuteParallel` throws the same errors as `Execute`, instead of an `AggregateException` around them
 - Cancelling a run stops it before the next child rule, expression or action. It only stopped between rules
 
 ### Added
 
+- `AddOrUpdateWorkflowAsync` and `WorkflowEntity.FromDomainModel` save a workflow with Entity Framework, including the order of its rules
 - The source generator compiles child rules and rules with only an action from JSON files, and reports files it can't read (`RR0003`) and rules without any code (`RR0004`). It skipped them silently
 - JSON files for the source generator no longer need a `CompilerVisibleItemMetadata` line in the project. An existing one can stay
 
 ### Fixed
 
+- The Entity Framework tables could not be created on SQL Server
+- Adding a new `RuleEntity` to a workflow loaded with Entity Framework failed when saving
+- With all threads busy, the async methods could accept the result of a rule that took longer than its timeout
 - Hot reload stopped working for good when the folder was replaced or the file system watcher failed, and never noticed changes on drives that send no notifications. It now starts watching again and also checks the file every five seconds
 - **Loading rules from XML silently replaced values it could not read.** `IsActive="0"` switched a rule on, and a typo in `DependsOnRuleId` dropped the dependency. `0` and `1` work now, and a value that can't be read throws `FormatException` with the rule and line
 - JSON validation rejected files saved by the library when a rule had no child rules, failed on a `priority` that is not a whole number, and did not check child rules completely. It also accepts rules with only an action
