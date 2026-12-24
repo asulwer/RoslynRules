@@ -480,11 +480,13 @@ namespace RoslynRules.Execution
 
             // The rule starts the timer itself, so that waiting for a free thread does not count.
             var started = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var workTask = Task.Run(() =>
+            var workTask = Task.Run(async () =>
             {
+                var start = Stopwatch.GetTimestamp();
                 started.SetResult(Task.Delay(timeout, stopTimer.Token));
-                return ExecuteCoreAsyncInternal(context, parameter, stopRule.Token);
-            });
+                var result = await ExecuteCoreAsyncInternal(context, parameter, stopRule.Token).ConfigureAwait(false);
+                return (Result: result, Elapsed: Stopwatch.GetElapsedTime(start));
+            }, CancellationToken.None);
 
             var timer = await started.Task.ConfigureAwait(false);
             if (await Task.WhenAny(workTask, timer).ConfigureAwait(false) != workTask)
@@ -495,7 +497,10 @@ namespace RoslynRules.Execution
             }
 
             stopTimer.Cancel();
-            return await workTask.ConfigureAwait(false);
+            var (result, elapsed) = await workTask.ConfigureAwait(false);
+
+            // The timer needs a free thread. When all are busy, the rule can finish before the timer is noticed.
+            return elapsed > timeout ? throw new RuleTimeoutException(Id, timeout) : result;
         }
 
         /// <summary>

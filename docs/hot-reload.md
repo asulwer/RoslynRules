@@ -56,7 +56,7 @@ Metrics and cached results also start fresh after each reload. So do edits: chan
 ## Good to know
 
 - **Your own types:** rules can use the parameter's type and what it exposes. For other types, pass the same `additionalNamespaces` and `referenceProvider` you would pass to `Compile`.
-- **Network shares and containers:** change notifications can be missing there, for example with mounted Kubernetes ConfigMaps. Call `reloader.ReloadNow()` on a schedule or from an admin endpoint. It returns `false` if the reload failed.
+- **Network shares and containers:** change notifications can be missing there, for example with mounted Kubernetes ConfigMaps. Changes are still found, see [Missed Notifications](#missed-notifications). To load them at once, call `reloader.ReloadNow()`, which returns `false` if the reload failed.
 - **Reload time:** each rule takes roughly 10 ms to compile, so a file with 100 rules takes about one second to take effect.
 - **Memory:** old versions are freed once nothing uses them. Don't keep references to old workflows, including `WorkflowReloadedEventArgs.Previous`.
 - **Event handlers** run on a background thread. Exceptions they throw are logged if you pass a `logger`, and otherwise ignored.

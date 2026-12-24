@@ -117,6 +117,23 @@ namespace RoslynRules.Tests.Execution
             await workflow.Awaiting(w => w.ExecuteParallelAsync(X)).Should().ThrowAsync<RuleTimeoutException>();
         }
 
+        // Runs alone, because it keeps every thread busy.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Stress_Timeout_CountsEvenIfNoThreadIsFreeToNoticeIt(bool isParallel)
+        {
+            var workflow = Create(new Rule
+            {
+                Timeout = TimeSpan.FromMilliseconds(50),
+                Action = "for (var i = 0; i < 500; i++) System.Threading.ThreadPool.UnsafeQueueUserWorkItem(_ => System.Threading.Thread.Sleep(100), null); System.Threading.Thread.Sleep(300)"
+            });
+
+            Func<Task> run = isParallel ? () => workflow.ExecuteParallelAsync(X) : async () => { await foreach (var _ in workflow.ExecuteAsync(X)) { } };
+
+            await run.Should().ThrowAsync<RuleTimeoutException>();
+        }
+
         // ==================== CANCELLATION ====================
 
         [Theory]
