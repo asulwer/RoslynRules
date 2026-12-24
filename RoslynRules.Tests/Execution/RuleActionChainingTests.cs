@@ -215,49 +215,6 @@ namespace RoslynRules.Tests.Execution
             retrieved.Should().Be(expectedResult);
         }
 
-        [Fact]
-        public void RuleContext_GetValueTyped_ReturnsCorrectType()
-        {
-            var context = new RuleContext();
-            var ruleId = Guid.NewGuid();
-            var result = new RuleResult(true, ruleId, "Test", true, Value: "hello");
-
-            context.StoreResult(ruleId, result);
-            var value = context.GetValue<string>(ruleId);
-
-            value.Should().Be("hello");
-        }
-
-        [Fact]
-        public void RuleContext_GetValue_WrongType_ReturnsDefault()
-        {
-            var context = new RuleContext();
-            var ruleId = Guid.NewGuid();
-            var result = new RuleResult(true, ruleId, "Test", true, Value: "hello");
-
-            context.StoreResult(ruleId, result);
-            var value = context.GetValue<int>(ruleId); // Wrong type
-
-            value.Should().Be(0);
-        }
-
-        [Fact]
-        public void RuleContext_HasResult_Missing_ReturnsFalse()
-        {
-            var context = new RuleContext();
-            context.HasResult(Guid.NewGuid()).Should().BeFalse();
-        }
-
-        [Fact]
-        public void RuleContext_Clear_RemovesAllResults()
-        {
-            var context = new RuleContext();
-            var ruleId = Guid.NewGuid();
-            context.StoreResult(ruleId, new RuleResult(true, ruleId, "Test", true));
-
-            context.Clear();
-            context.HasResult(ruleId).Should().BeFalse();
-        }
 
         // ==================== Execution Order ====================
 

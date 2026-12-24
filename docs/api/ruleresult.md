@@ -29,8 +29,8 @@ public readonly record struct RuleResult
 | `Success` | `bool` | `true` if rule passed |
 | `RuleId` | `Guid` | GUID of the evaluated rule |
 | `RuleDescription` | `string` | Human-readable rule name |
-| `IsActive` | `bool` | Whether rule was active during evaluation |
-| `Value` | `object?` | Return value from Action (if any) |
+| `IsActive` | `bool` | `false` when the rule is switched off. It did not run then, so `Success` is `false` too |
+| `Value` | `object?` | `null`, unless the rule comes from your own `CompiledRuleBinding` that returns a value. See [Returning Values](../examples/index.md#returning-values) |
 | `Exception` | `Exception?` | Exception if execution failed |
 | `ChildResults` | `IReadOnlyList<RuleResult>` | Nested results from child rules |
 | `SkippedByRuleId` | `Guid?` | If the rule was skipped because its dependency did not succeed, that dependency's Id |

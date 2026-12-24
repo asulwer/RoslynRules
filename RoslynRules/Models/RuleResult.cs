@@ -36,12 +36,14 @@ namespace RoslynRules.Models
 
         /// <summary>
         /// Whether the rule was active when evaluated.
-        /// Inactive rules return Success=true with IsActive=false.
+        /// A rule that is switched off does not run, so Success is false as well.
         /// </summary>
         public bool IsActive { get; }
 
         /// <summary>
-        /// Optional return value from the rule&apos;s Action delegate.
+        /// Value the rule's action returned. Always null for rules compiled from text or by the source generator:
+        /// let their action store its outcome in the parameter. Only a <see cref="Aot.CompiledRuleBinding"/> made
+        /// by the app itself can return one.
         /// </summary>
         public object? Value { get; }
 

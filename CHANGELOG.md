@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `RuleExecutionContext`, which the engine never filled in, and `RuleContext`, which apps could no longer get. Let a rule's action store its outcome in the parameter to pass it on
+
 ### Changed
 
 - `ExecuteParallelAsync` returns results in the order the rules run, like all other methods. It returned them in the order they were added
