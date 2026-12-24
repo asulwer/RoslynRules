@@ -33,7 +33,7 @@ public static class XmlRuleLoader
     /// </summary>
     public static Workflow DeserializeWorkflow(string xml)
     {
-        var element = XDocument.Parse(xml).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
+        var element = XDocument.Parse(xml, LoadOptions.SetLineInfo).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
         return ToWorkflow(element);
     }
 
@@ -42,7 +42,7 @@ public static class XmlRuleLoader
     /// </summary>
     public static Rule DeserializeRule(string xml)
     {
-        var element = XDocument.Parse(xml).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
+        var element = XDocument.Parse(xml, LoadOptions.SetLineInfo).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
         return ToRule(element);
     }
 
@@ -169,91 +169,43 @@ public static class XmlRuleLoader
     {
         var workflow = new Workflow
         {
-            Id = ParseGuid(element.Attribute("Id")?.Value),
-            Version = ParseVersion(element.Attribute("Version")?.Value),
-            CreatedAt = ParseDateTime(element.Attribute("CreatedAt")?.Value),
-            ModifiedAt = ParseDateTime(element.Attribute("ModifiedAt")?.Value),
-            IsActive = ParseBool(element.Attribute("IsActive")?.Value, true),
-            Description = element.Element("Description")?.Value ?? string.Empty,
-            ModifiedBy = element.Element("ModifiedBy")?.Value
+            Id = element.Id(),
+            Version = element.Version(),
+            CreatedAt = element.Date("CreatedAt"),
+            ModifiedAt = element.Date("ModifiedAt"),
+            IsActive = element.IsActive(),
+            Description = element.Text("Description") ?? string.Empty,
+            ModifiedBy = element.Text("ModifiedBy")
         };
 
-        var rulesElement = element.Element("Rules");
-        if (rulesElement != null)
-        {
-            foreach (var ruleElement in rulesElement.Elements("Rule"))
-            {
-                workflow.Rules.Add(ToRule(ruleElement));
-            }
-        }
-
+        foreach (var rule in element.Element("Rules")?.Elements("Rule") ?? [])
+            workflow.Rules.Add(ToRule(rule));
         return workflow;
     }
 
     private static Rule ToRule(XElement element)
     {
-        var rule = new Rule(ParseGuid(element.Attribute("Id")?.Value))
+        var rule = new Rule(element.Id())
         {
-            Version = ParseVersion(element.Attribute("Version")?.Value),
-            CreatedAt = ParseDateTime(element.Attribute("CreatedAt")?.Value),
-            ModifiedAt = ParseDateTime(element.Attribute("ModifiedAt")?.Value),
-            IsActive = ParseBool(element.Attribute("IsActive")?.Value, true),
-            Priority = ParseInt(element.Attribute("Priority")?.Value, 0),
-            Description = element.Element("Description")?.Value ?? string.Empty,
-            DescriptionKey = element.Element("DescriptionKey")?.Value,
-            Expression = element.Element("Expression")?.Value ?? string.Empty,
-            Action = element.Element("Action")?.Value ?? string.Empty,
-            ModifiedBy = element.Element("ModifiedBy")?.Value
+            Version = element.Version(),
+            CreatedAt = element.Date("CreatedAt"),
+            ModifiedAt = element.Date("ModifiedAt"),
+            IsActive = element.IsActive(),
+            Priority = element.Priority(),
+            Description = element.Text("Description") ?? string.Empty,
+            DescriptionKey = element.Text("DescriptionKey"),
+            Expression = element.Text("Expression") ?? string.Empty,
+            Action = element.Text("Action") ?? string.Empty,
+            ModifiedBy = element.Text("ModifiedBy"),
+            Timeout = element.Seconds("Timeout"),
+            CacheDuration = element.Seconds("CacheDuration"),
+            WorkflowId = element.OptionalId("WorkflowId"),
+            ParentRuleId = element.OptionalId("ParentRuleId"),
+            DependsOnRuleId = element.OptionalId("DependsOnRuleId")
         };
 
-        var timeoutElement = element.Element("Timeout");
-        if (timeoutElement != null && double.TryParse(timeoutElement.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var timeoutSeconds))
-            rule.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
-
-        var cacheDurationElement = element.Element("CacheDuration");
-        if (cacheDurationElement != null && double.TryParse(cacheDurationElement.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var cacheSeconds))
-            rule.CacheDuration = TimeSpan.FromSeconds(cacheSeconds);
-
-        var workflowIdElement = element.Element("WorkflowId");
-        if (workflowIdElement != null && Guid.TryParse(workflowIdElement.Value, out var workflowId))
-            rule.WorkflowId = workflowId;
-
-        var parentRuleIdElement = element.Element("ParentRuleId");
-        if (parentRuleIdElement != null && Guid.TryParse(parentRuleIdElement.Value, out var parentRuleId))
-            rule.ParentRuleId = parentRuleId;
-
-        var dependsOnRuleIdElement = element.Element("DependsOnRuleId");
-        if (dependsOnRuleIdElement != null && Guid.TryParse(dependsOnRuleIdElement.Value, out var dependsOnRuleId))
-            rule.DependsOnRuleId = dependsOnRuleId;
-
-        var childRulesElement = element.Element("ChildRules");
-        if (childRulesElement != null)
-        {
-            foreach (var childElement in childRulesElement.Elements("Rule"))
-            {
-                rule.ChildRules.Add(ToRule(childElement));
-            }
-        }
-
+        foreach (var child in element.Element("ChildRules")?.Elements("Rule") ?? [])
+            rule.ChildRules.Add(ToRule(child));
         return rule;
     }
-
-    // ==================== PARSING HELPERS ====================
-
-    private static Guid ParseGuid(string? value)
-        => Guid.TryParse(value, out var result) ? result : Guid.NewGuid();
-
-    private static RuleVersion ParseVersion(string? value)
-        => string.IsNullOrEmpty(value) ? new RuleVersion(1, 0, 0) : RuleVersion.Parse(value);
-
-    private static DateTime ParseDateTime(string? value)
-        => DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var result)
-            ? result
-            : DateTime.UtcNow;
-
-    private static bool ParseBool(string? value, bool defaultValue)
-        => bool.TryParse(value, out var result) ? result : defaultValue;
-
-    private static int ParseInt(string? value, int defaultValue)
-        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result) ? result : defaultValue;
 }

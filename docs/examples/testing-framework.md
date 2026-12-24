@@ -29,8 +29,7 @@ using RoslynRules.Testing;
 var test = RuleTest.For(adultRule)
     .WithInput("customer", new Customer { Age = 25, Name = "Alice" })
     .ExpectSuccess()
-    .ExpectAllChildrenPass()
-    .ExpectValue(true);
+    .ExpectAllChildrenPass();
 
 // Run() throws RuleAssertionException if any expectation fails,
 // otherwise returns the RuleResult.
@@ -89,20 +88,18 @@ result.ShouldFail();
 result.ShouldBeInactive();
 ```
 
-### Value Assertions
+### Checking What an Action Did
+
+Actions store their outcome in the parameter, so check that:
 
 ```csharp
-var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+var customer = new Customer { Age = 25 };
+RuleTest.For(rule).WithInput("customer", customer).ExpectSuccess().Run();
 
-// Assert specific value
-result.ShouldHaveValue(42);
-
-// Assert type
-result.ShouldHaveValueOfType<int>();
-result.ShouldHaveValueOfType<ValidationResult>();
+Assert.True(customer.IsAdult);
 ```
+
+`ExpectValue`, `ShouldHaveValue` and `ShouldHaveValueOfType` are for rules from your own `CompiledRuleBinding` that returns a value. For other rules, `Value` is always `null`.
 
 ### Child Rule Assertions
 
@@ -182,15 +179,13 @@ Group multiple tests into a suite for batch execution and reporting.
 var suite = new RuleTestSuite()
     .AddTest(RuleTest.For(adultRule)
         .WithInput("customer", new Customer { Age = 25 })
-        .ExpectSuccess()
-        .ExpectValue(true))
+        .ExpectSuccess())
     .AddTest(RuleTest.For(nameRule)
         .WithInput("customer", new Customer { Name = "Alice" })
-        .ExpectSuccess()
-        .ExpectValue(true))
+        .ExpectSuccess())
     .AddTest(RuleTest.For(inactiveRule)
         .WithInput("customer", new Customer())
-        .ExpectFailure());
+        .ExpectInactive());
 ```
 
 ### Running a Suite
@@ -246,34 +241,22 @@ Extend tests with custom assertion logic.
 ### Using Assert Method
 
 ```csharp
-var test = RuleTest.For(rule)
-    .WithInput("customer", new Customer { Age = 25, Name = "Alice" })
+var customer = new Customer { Age = 25, Name = "Alice" };
+
+RuleTest.For(rule)
+    .WithInput("customer", customer)
+    .ExpectSuccess()
     .Assert(r =>
     {
         // Custom assertion logic
-        var customer = (Customer)r.Value;
+        r.RuleDescription.Should().StartWith("Adult");
         customer.IsAdult.Should().BeTrue();
-        customer.Name.Should().StartWith("A");
-        
         return r; // Return RuleResult for chaining
-    });
+    })
+    .Run();
 ```
 
-### Combining Multiple Assertions
-
-```csharp
-var test = RuleTest.For(rule)
-    .WithInput("customer", customer)
-    .ExpectSuccess()
-    .Assert(r => r.ShouldHaveValueOfType<ValidationResult>())
-    .Assert(r =>
-    {
-        var result = (ValidationResult)r.Value;
-        result.IsValid.Should().BeTrue();
-        result.Errors.Should().BeEmpty();
-        return r;
-    });
-```
+`Assert` can be called more than once. The checks run in order.
 
 ## Workflow Testing
 
@@ -394,10 +377,8 @@ public void ComplexRule_ShouldBehaveCorrectly()
     result.ShouldNotHaveThrown();
     
     // FluentAssertions for custom checks
-    result.Value.Should().BeOfType<ValidationResult>();
-    var typedValue = (ValidationResult)result.Value;
-    typedValue.Errors.Should().BeEmpty();
-    typedValue.Warnings.Should().HaveCount(2);
+    customer.Discount.Should().Be(0.10m);
+    customer.Warnings.Should().HaveCount(2);
 }
 ```
 

@@ -149,6 +149,12 @@ var results = workflow.Execute(parameter); // compiles what changed, then runs
 | `ExecuteParallelAsync` | Async + parallel combined | Highest |
 | `ExecuteBufferedAsync` | Large rule sets, chunked processing | Low |
 
+All of them return results in the order the rules run: dependencies first, then by priority.
+
+**Cancelling** stops a run before the next child rule, expression or action, and throws `OperationCanceledException`. Code that is already running is not interrupted, except that the caller stops waiting for rules with a `Timeout`.
+
+**Desktop apps:** rules with `await` continue on a background thread, and so do their `OnRuleExecuted` handlers. Switch to the UI thread yourself before you update the user interface from a handler.
+
 ---
 
 ## Related

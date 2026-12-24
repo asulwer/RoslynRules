@@ -6,7 +6,7 @@ namespace RoslynRules.Aot
     /// <summary>
     /// Supplies pre-compiled rule logic produced at build time by the RoslynRules source
     /// generator, keyed by rule <see cref="Models.Rule.Id"/>. Consumed by
-    /// <see cref="Models.Workflow.BindCompiled"/> / <see cref="Models.Rule.BindCompiled"/> to wire
+    /// <see cref="Models.Workflow.BindCompiled"/> to wire
     /// delegates without Roslyn — the Native-AOT path. Implementations are AOT-safe: they return
     /// typed delegates generated as ordinary C#, so no dynamic code generation or assembly loading
     /// occurs at runtime.

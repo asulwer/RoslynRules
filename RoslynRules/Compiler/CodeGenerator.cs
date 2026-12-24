@@ -35,7 +35,8 @@ namespace RoslynRules.Compiler
             Type[] parameterTypes,
             string[]? additionalNamespaces = null)
         {
-            var isAsync = ContainsAwaitExpression(expression);
+            var usage = AwaitUsage.Of(expression);
+            var isAsync = usage.IsAsync;
             
             // Unwrap Task/Task<T> to get the logical return type for the method signature
             var logicalReturnType = returnType;
@@ -50,20 +51,27 @@ namespace RoslynRules.Compiler
             
             var methodSignature = BuildMethodSignature(logicalReturnType, parameterNames, parameterTypes, isAsync);
             
-            // For async methods: if expression starts with 'await', don't double-await
             // For void return types (sync or async), don't add 'return'
-            string returnKeyword;
-            if (logicalReturnType == typeof(void))
+            var statement = logicalReturnType == typeof(void) ? expression : $"return {expression}";
+            var helpers = "";
+            if (isAsync && logicalReturnType != typeof(void))
             {
-                returnKeyword = "";
-            }
-            else if (isAsync)
-            {
-                returnKeyword = expression.TrimStart().StartsWith("await ") ? "return " : "return await ";
-            }
-            else
-            {
-                returnKeyword = "return ";
+                if (usage.HasOwnAwait || logicalReturnType == typeof(bool))
+                {
+                    // The result can still be a task, as in Check(x, await Load(x)). Only its type tells, so the
+                    // C# compiler picks the method that fits.
+                    var type = TypeNameResolver.GetTypeName(logicalReturnType);
+                    const string tasks = "global::System.Threading.Tasks";
+                    statement = $"return await __Result({expression})";
+                    helpers = $@"
+    private static {tasks}.ValueTask<{type}> __Result({type} value) => new {tasks}.ValueTask<{type}>(value);
+    private static {tasks}.ValueTask<{type}> __Result({tasks}.Task<{type}> value) => new {tasks}.ValueTask<{type}>(value);
+";
+                }
+                else
+                {
+                    statement = $"return await {expression}";
+                }
             }
             var usingStatements = BuildUsingStatements(additionalNamespaces, isAsync);
 
@@ -74,9 +82,9 @@ public static class ExpressionAssembly
 {{
     {methodSignature}
     {{
-        {returnKeyword}{expression};
+        {statement};
     }}
-}}
+{helpers}}}
 ";
             return code;
         }
@@ -84,7 +92,7 @@ public static class ExpressionAssembly
         /// <summary>
         /// Builds the method signature line, e.g.:
         /// "public static bool Evaluate(Customer customer)"
-        /// or "public static async Task<bool> Evaluate(Customer customer)" for async.
+        /// or "public static async Task&lt;bool> Evaluate(Customer customer)" for async.
         /// </summary>
         private static string BuildMethodSignature(Type returnType, string[] parameterNames, Type[] parameterTypes, bool isAsync = false)
         {
@@ -137,28 +145,6 @@ public static class ExpressionAssembly
             }
 
             return string.Join("\n", allUsings.Select(u => $"using {u};"));
-        }
-
-        /// <summary>
-        /// Checks if an expression contains an actual await expression by parsing the syntax tree.
-        /// Avoids false positives from variable names, string literals, or comments.
-        /// </summary>
-        private static bool ContainsAwaitExpression(string expression)
-        {
-            if (string.IsNullOrWhiteSpace(expression))
-                return false;
-
-            try
-            {
-                var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(expression);
-                var root = tree.GetRoot();
-                return root.DescendantNodes().Any(n => n is Microsoft.CodeAnalysis.CSharp.Syntax.AwaitExpressionSyntax);
-            }
-            catch
-            {
-                // If parsing fails, fall back to the simple but fragile check
-                return expression.Contains("await");
-            }
         }
     }
 }

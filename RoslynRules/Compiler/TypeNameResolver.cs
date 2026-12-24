@@ -1,17 +1,20 @@
+using Microsoft.CodeAnalysis.CSharp;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace RoslynRules.Compiler
 {
     /// <summary>
-    /// Converts CLR <see cref="Type"/u003e instances into C#-friendly type name strings.
+    /// Converts CLR <see cref="Type"/> instances into C#-friendly type name strings.
     /// Handles primitives, generics, arrays, and fully-qualified names.
     /// </summary>
     internal static class TypeNameResolver
     {
         /// <summary>
         /// Returns a C# type name suitable for embedding in generated code.
-        /// Handles primitives, generics, and fully-qualified names.
+        /// The name includes the namespace, so it does not depend on using directives.
         /// </summary>
         /// <param name="type">The CLR type.</param>
         /// <returns>C# type name string.</returns>
@@ -39,32 +42,50 @@ namespace RoslynRules.Compiler
                 return $"{GetTypeName(Nullable.GetUnderlyingType(type)!)}?";
             }
 
-            // Handle generic types like Func<T, TResult>, List<T>, etc.
-            if (type.IsGenericType)
-            {
-                var genericDef = type.GetGenericTypeDefinition();
-                var args = string.Join(", ", type.GetGenericArguments().Select(GetTypeName));
-                return $"{genericDef.Name.Split('`')[0]}<{args}>";
-            }
-
-            // Handle arrays.
+            // An array of arrays is written from the outside in: int[][,] is an array of int[,].
             if (type.IsArray)
             {
-                return $"{GetTypeName(type.GetElementType()!)}[]";
+                var ranks = "";
+                for (; type.IsArray; type = type.GetElementType()!)
+                    ranks += $"[{new string(',', type.GetArrayRank() - 1)}]";
+                return GetTypeName(type) + ranks;
             }
 
-            // Handle nested types: FullName uses '+' separator, but C# requires '.'
-            if (type.IsNested)
-            {
-                var declaringType = type.DeclaringType;
-                if (declaringType != null)
-                {
-                    return $"{GetTypeName(declaringType)}.{type.Name}";
-                }
-            }
-
-            // Fall back to fully-qualified name or simple name.
-            return (type.FullName ?? type.Name).Replace('+', '.');
+            return GetNamedTypeName(type);
         }
+
+        /// <summary>
+        /// Writes a type with its namespace, the types it is nested in, and its type arguments. The arguments
+        /// of a nested type include those of the types around it: Outer&lt;int&gt;.Inner has one.
+        /// </summary>
+        private static string GetNamedTypeName(Type type)
+        {
+            var arguments = type.GetGenericArguments();
+            var used = 0;
+            var name = new StringBuilder();
+            foreach (var part in TypesAround(type).Reverse())
+            {
+                if (name.Length > 0)
+                    name.Append('.');
+                else if (!string.IsNullOrEmpty(type.Namespace))
+                    name.Append(string.Join('.', type.Namespace.Split('.').Select(Escape))).Append('.');
+
+                name.Append(Escape(part.Name.Split('`')[0]));
+                var count = part.GetGenericArguments().Length - used;
+                if (count > 0)
+                    name.Append('<').AppendJoin(", ", arguments.Skip(used).Take(count).Select(GetTypeName)).Append('>');
+                used += count;
+            }
+            return name.ToString();
+        }
+
+        private static IEnumerable<Type> TypesAround(Type? type)
+        {
+            for (; type is not null; type = type.DeclaringType)
+                yield return type;
+        }
+
+        // A type or namespace can be called "event" or "record" when it is written as @event.
+        private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
     }
 }

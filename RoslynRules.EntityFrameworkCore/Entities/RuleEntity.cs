@@ -16,7 +16,14 @@ public class RuleEntity
     public string Expression { get; set; } = string.Empty;
     public string? Action { get; set; }
     public bool IsActive { get; set; } = true;
-    public int Priority { get; set; } = 50;
+    public int Priority { get; set; }
+
+    /// <summary>
+    /// Place of this rule among the rules of the same workflow or parent. Rules with the same priority run in this
+    /// order. Rules with the same position keep the order in which the database returns them.
+    /// </summary>
+    public int Position { get; set; }
+
     public TimeSpan? CacheDuration { get; set; }
     public TimeSpan? Timeout { get; set; }
     public Guid? DependsOnRuleId { get; set; }
@@ -61,11 +68,29 @@ public class RuleEntity
             Version = Models.RuleVersion.Parse(Version)
         };
 
-        foreach (var child in ChildRules)
+        foreach (var child in ChildRules.OrderBy(r => r.Position))
         {
             rule.ChildRules.Add(child.ToDomainModel());
         }
 
         return rule;
+    }
+
+    internal void CopyFrom(Models.Rule rule, int position)
+    {
+        Description = rule.Description;
+        DescriptionKey = rule.DescriptionKey;
+        Expression = rule.Expression ?? string.Empty;
+        Action = string.IsNullOrEmpty(rule.Action) ? null : rule.Action;
+        IsActive = rule.IsActive;
+        Priority = rule.Priority;
+        Position = position;
+        CacheDuration = rule.CacheDuration;
+        Timeout = rule.Timeout;
+        DependsOnRuleId = rule.DependsOnRuleId;
+        ModifiedBy = rule.ModifiedBy;
+        CreatedAt = rule.CreatedAt;
+        ModifiedAt = rule.ModifiedAt;
+        Version = rule.Version.ToString();
     }
 }

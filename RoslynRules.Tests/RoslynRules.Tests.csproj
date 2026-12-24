@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- The package would otherwise write files for AI assistants into .agents in the repository. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,6 +16,8 @@
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="8.12.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
@@ -37,9 +41,9 @@
     <ProjectReference Include="..\RoslynRules.Json\RoslynRules.Json.csproj" />
     <ProjectReference Include="..\RoslynRules.Xml\RoslynRules.Xml.csproj" />
     <ProjectReference Include="..\RoslynRules.EntityFrameworkCore\RoslynRules.EntityFrameworkCore.csproj" />
-    <!-- Reference the source generator as an analyzer to verify the generated AOT provider end-to-end. -->
+    <!-- As an analyzer to verify the generated AOT provider end-to-end, and as a library to run it on small programs. -->
     <ProjectReference Include="..\RoslynRules.SourceGenerator\RoslynRules.SourceGenerator.csproj"
-                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
 
 </Project>

@@ -19,7 +19,7 @@ namespace RoslynRules.Models
         /// <br/><br/>
         /// <b>Note:</b> This method only validates <i>syntax</i>, not semantics.
         /// Undefined variables or missing types will pass syntax validation but fail
-        /// at compile time. Use <see cref="ValidateSemantics">ValidateSemantics</see>
+        /// at compile time. Use <c>ValidateSemantics</c>
         /// for full semantic validation (requires a compiler and parameters).
         /// </summary>
         /// <exception cref="RuleValidationException">Thrown when structural or syntax validation fails.</exception>
@@ -167,8 +167,10 @@ namespace RoslynRules.Models
             {
                 try
                 {
-                    var delegateType = BuildDelegateType(typeof(object), parameter);
-                    var exprDelegate = CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces);
+                    var delegateType = Compiler.AwaitUsage.Of(Expression).IsAsync
+                        ? BuildAsyncDelegateType(typeof(object), parameter)
+                        : BuildDelegateType(typeof(object), parameter);
+                    CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces);
                 }
                 catch (Exception ex)
                 {
@@ -181,8 +183,10 @@ namespace RoslynRules.Models
             {
                 try
                 {
-                    var delegateType = BuildDelegateType(typeof(void), parameter);
-                    var actionDelegate = CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces);
+                    var delegateType = Compiler.AwaitUsage.Of(Action).IsAsync
+                        ? BuildAsyncDelegateType(typeof(void), parameter)
+                        : BuildDelegateType(typeof(void), parameter);
+                    CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces);
                 }
                 catch (Exception ex)
                 {

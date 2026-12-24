@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace RoslynRules.Models
@@ -35,8 +36,8 @@ namespace RoslynRules.Models
     /// <summary>
     /// Typed compiled delegate for functions with 1 parameter returning a value.
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
-    /// <typename="TReturn">Return type.</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
+    /// <typeparam name="TReturn">Return type.</typeparam>
     internal sealed class CompiledFunc<TParam, TReturn> : CompiledDelegate
     {
         private readonly Func<TParam, TReturn> _delegate;
@@ -56,7 +57,7 @@ namespace RoslynRules.Models
     /// <summary>
     /// Typed compiled delegate for actions with 1 parameter (void return).
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
     internal sealed class CompiledAction<TParam> : CompiledDelegate
     {
         private readonly Action<TParam> _delegate;
@@ -75,11 +76,11 @@ namespace RoslynRules.Models
     }
 
     /// <summary>
-    /// Typed compiled delegate for async functions with 1 parameter returning Task<TReturn>.
+    /// Typed compiled delegate for async functions with 1 parameter returning Task&lt;TReturn>.
     /// The Invoke method unwraps the task and returns the result synchronously.
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
-    /// <typename="TReturn">Return type (inside Task).</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
+    /// <typeparam name="TReturn">Return type (inside Task).</typeparam>
     internal sealed class CompiledAsyncFunc<TParam, TReturn> : CompiledAsyncDelegate
     {
         private readonly Func<TParam, Task<TReturn>> _delegate;
@@ -93,10 +94,8 @@ namespace RoslynRules.Models
 
             var arg = (TParam)parameter;
             // For sync execution, block and unwrap the task.
-            // Use ConfigureAwait(false) to avoid deadlock in UI/ASP.NET contexts.
             // Use ExecuteAsync for true async execution.
-            var task = _delegate(arg);
-            return task.ConfigureAwait(false).GetAwaiter().GetResult();
+            return WithoutContext.Run(_delegate, arg).GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -108,15 +107,14 @@ namespace RoslynRules.Models
                 throw new ArgumentNullException(nameof(parameter), "Rule parameter cannot be null for this delegate.");
 
             var arg = (TParam)parameter;
-            var result = await _delegate(arg);
-            return result;
+            return await WithoutContext.Run(_delegate, arg).ConfigureAwait(false);
         }
     }
 
     /// <summary>
     /// Typed compiled delegate for async actions with 1 parameter returning Task.
     /// </summary>
-    /// <typename="TParam">Parameter type.</typename>
+    /// <typeparam name="TParam">Parameter type.</typeparam>
     internal sealed class CompiledAsyncAction<TParam> : CompiledAsyncDelegate
     {
         private readonly Func<TParam, Task> _delegate;
@@ -130,8 +128,7 @@ namespace RoslynRules.Models
 
             var arg = (TParam)parameter;
             // Block for sync execution path.
-            // Use ConfigureAwait(false) to avoid deadlock in UI/ASP.NET contexts.
-            _delegate(arg).ConfigureAwait(false).GetAwaiter().GetResult();
+            WithoutContext.Run(_delegate, arg).GetAwaiter().GetResult();
             return null;
         }
 
@@ -144,7 +141,7 @@ namespace RoslynRules.Models
                 throw new ArgumentNullException(nameof(parameter), "Rule parameter cannot be null for this delegate.");
 
             var arg = (TParam)parameter;
-            await _delegate(arg);
+            await WithoutContext.Run(_delegate, arg).ConfigureAwait(false);
             return null;
         }
     }
@@ -180,15 +177,40 @@ namespace RoslynRules.Models
             => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
         public override object? Invoke(object? parameter)
-            => _invoker(parameter).ConfigureAwait(false).GetAwaiter().GetResult();
+            => WithoutContext.Run(_invoker, parameter).GetAwaiter().GetResult();
 
-        public override Task<object?> InvokeAsync(object? parameter) => _invoker(parameter);
+        public override Task<object?> InvokeAsync(object? parameter) => WithoutContext.Run(_invoker, parameter);
+    }
+
+    /// <summary>
+    /// Starts the async code of a rule without the caller's synchronization context. An await in the rule would
+    /// otherwise continue on, for example, the UI thread of a desktop app. If that thread is waiting for the
+    /// rule, both would wait forever.
+    /// </summary>
+    internal static class WithoutContext
+    {
+        public static TTask Run<TArg, TTask>(Func<TArg, TTask> start, TArg argument) where TTask : Task
+        {
+            var context = SynchronizationContext.Current;
+            if (context is null)
+                return start(argument);
+
+            SynchronizationContext.SetSynchronizationContext(null);
+            try
+            {
+                return start(argument);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
+            }
+        }
     }
 
     /// <summary>
     /// Factory that creates the appropriate CompiledDelegate wrapper from a raw Delegate.
     /// Supports single and multiple input parameters.
-    /// Automatically detects async delegates (returning Task or Task<T>) and wraps accordingly.
+    /// Automatically detects async delegates (returning Task or Task&lt;T>) and wraps accordingly.
     /// </summary>
     internal static class CompiledDelegateFactory
     {
@@ -196,7 +218,7 @@ namespace RoslynRules.Models
         /// Wraps a raw Delegate in a typed CompiledDelegate for fast invocation.
         /// Supports single and multi-parameter delegates.
         /// For multi-parameter delegates, uses DynamicInvoke (slower but necessary).
-        /// Detects async signatures (Task/Task<T> return types) automatically.
+        /// Detects async signatures (Task/Task&lt;T> return types) automatically.
         /// </summary>
         /// <param name="del">The raw compiled delegate.</param>
         /// <returns>A CompiledDelegate wrapper.</returns>

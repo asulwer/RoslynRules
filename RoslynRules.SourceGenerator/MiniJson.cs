@@ -91,6 +91,8 @@ internal static class MiniJson
 
     private static string ParseString(string s, ref int pos)
     {
+        if (pos >= s.Length)
+            throw new FormatException("Unexpected end of JSON.");
         if (s[pos] != '"')
             throw new FormatException($"Expected string at position {pos}.");
         pos++; // opening quote

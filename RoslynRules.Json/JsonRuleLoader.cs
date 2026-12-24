@@ -9,7 +9,7 @@ namespace RoslynRules.Json;
 /// Uses System.Text.Json with custom converters for trim/AOT-safe
 /// serialization without reflection-based ID restoration.
 /// 
-/// For AOT/trimming scenarios, use <see cref="JsonRuleLoader.AotOptions"> which use the
+/// For AOT/trimming scenarios, use <see cref="JsonRuleLoader.AotOptions"/> which use the
 /// source-generated serializer context for better compatibility.
 /// </summary>
 public static class JsonRuleLoader
@@ -34,7 +34,7 @@ public static class JsonRuleLoader
 
     /// <summary>
     /// JSON options optimized for AOT/trimming scenarios.
-    /// Uses the source-generated <see cref="RoslynRulesJsonContext"> for serialization.
+    /// Uses the source-generated <see cref="RoslynRulesJsonContext"/> for serialization.
     /// Falls back to reflection-based if the context doesn't support a type.
     /// </summary>
     public static JsonSerializerOptions AotOptions { get; } = new JsonSerializerOptions

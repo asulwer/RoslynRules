@@ -26,7 +26,8 @@ dotnet exec RoslynRules.Tests/bin/Release/net10.0/RoslynRules.Tests.dll
 ```
 
 The tests run on your machine, not on GitHub. The `git config` line turns on a hook that builds the
-solution and runs every test before each commit, and refuses the commit if anything fails.
+solution and runs every test before each commit, and refuses the commit if anything fails. It tests
+exactly what you are committing, in a copy in the `.pre-commit` folder. Changes you did not stage are left out.
 
 ## Pull Request Process
 

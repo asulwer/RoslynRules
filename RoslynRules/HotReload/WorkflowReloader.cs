@@ -26,18 +26,26 @@ namespace RoslynRules.HotReload
         private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan DefaultDebounce = TimeSpan.FromMilliseconds(250);
 
+        // Notifications can be missed on network drives, in containers and when the folder is replaced, so the
+        // file itself is checked as well.
+        private static readonly TimeSpan DefaultCheckInterval = TimeSpan.FromSeconds(5);
+
         private readonly string _path;
         private readonly RuleParameter _parameter;
         private readonly Func<string, Workflow> _loader;
         private readonly string[]? _additionalNamespaces;
         private readonly AssemblyReferenceProvider? _referenceProvider;
         private readonly TimeSpan _debounce;
+        private readonly TimeSpan _checkInterval;
         private readonly ILogger? _logger;
 
         private readonly object _reloadLock = new();
         private readonly object _signal = new();
         private bool _changePending; // guarded by _signal
-        private readonly FileSystemWatcher _watcher;
+        private bool _watcherFailed; // guarded by _signal
+        private FileSystemWatcher? _watcher; // guarded by _signal
+        private FileState _loadedState; // guarded by _reloadLock
+        private bool _isUnreadable; // guarded by _reloadLock; the file is there, but could not be read
         private volatile Workflow _current;
         private volatile bool _disposed;
 
@@ -59,7 +67,7 @@ namespace RoslynRules.HotReload
         public event EventHandler<WorkflowReloadFailedEventArgs>? ReloadFailed;
 
         private WorkflowReloader(string path, RuleParameter parameter, Func<string, Workflow> loader,
-            string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider, TimeSpan debounce, ILogger? logger)
+            string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider, TimeSpan debounce, TimeSpan checkInterval, ILogger? logger)
         {
             _path = path;
             _parameter = parameter;
@@ -68,22 +76,15 @@ namespace RoslynRules.HotReload
             _referenceProvider = referenceProvider;
             _debounce = debounce;
             _logger = logger;
-            _watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
-            {
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
-            };
+            _checkInterval = checkInterval;
 
             try
             {
-                _watcher.Changed += (_, _) => ScheduleReload();
-                _watcher.Created += (_, _) => ScheduleReload();
-                _watcher.Renamed += (_, _) => ScheduleReload(); // editors that save via a temporary file
-                _watcher.Error += OnWatcherError;
-
                 lock (_reloadLock)
                 {
                     // Watch before the first load so a change made while it compiles is not missed.
-                    _watcher.EnableRaisingEvents = true;
+                    StartWatcher();
+                    _loadedState = FileState.Of(path);
                     _current = Load();
                 }
             }
@@ -126,6 +127,17 @@ namespace RoslynRules.HotReload
             AssemblyReferenceProvider? referenceProvider = null,
             TimeSpan? debounce = null,
             ILogger? logger = null)
+            => Watch(path, parameter, loader, additionalNamespaces, referenceProvider, debounce, logger, DefaultCheckInterval);
+
+        internal static WorkflowReloader Watch(
+            string path,
+            RuleParameter parameter,
+            Func<string, Workflow> loader,
+            string[]? additionalNamespaces,
+            AssemblyReferenceProvider? referenceProvider,
+            TimeSpan? debounce,
+            ILogger? logger,
+            TimeSpan checkInterval)
         {
             AotCompatibility.ThrowIfAot(nameof(WorkflowReloader) + "." + nameof(Watch));
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -139,7 +151,7 @@ namespace RoslynRules.HotReload
                 throw new FileNotFoundException($"Rules file '{fullPath}' does not exist.", fullPath);
 
             return new WorkflowReloader(fullPath, parameter, loader, additionalNamespaces, referenceProvider,
-                debounce ?? DefaultDebounce, logger);
+                debounce ?? DefaultDebounce, checkInterval, logger);
         }
 
         /// <summary>
@@ -151,7 +163,7 @@ namespace RoslynRules.HotReload
         public bool ReloadNow()
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return TryReload();
+            return TryReload(isBackground: false);
         }
 
         /// <summary>
@@ -161,9 +173,9 @@ namespace RoslynRules.HotReload
         public void Dispose()
         {
             _disposed = true;
-            _watcher.Dispose();
             lock (_signal)
             {
+                _watcher?.Dispose();
                 Monitor.Pulse(_signal); // let the reload thread end
             }
         }
@@ -181,36 +193,130 @@ namespace RoslynRules.HotReload
         {
             while (true)
             {
+                bool wasNotified;
                 lock (_signal)
                 {
-                    while (!_changePending && !_disposed)
-                        Monitor.Wait(_signal);
+                    if (!_changePending && !_disposed)
+                        Monitor.Wait(_signal, _checkInterval);
 
-                    // Start waiting again on every further change, so a burst of saves causes one reload.
-                    while (_changePending && !_disposed)
-                    {
-                        _changePending = false;
-                        Monitor.Wait(_signal, _debounce);
-                    }
+                    wasNotified = _changePending;
+                    WaitUntilQuiet();
                 }
 
                 if (_disposed)
                     return;
 
-                TryReload();
+                if (!wasNotified)
+                {
+                    if (FileState.Of(_path) == LoadedState(out var isUnreadable))
+                    {
+                        RestartWatcherAfterFailure();
+                        if (isUnreadable)
+                            TryReload(isBackground: true); // another program may have released it by now
+                        continue;
+                    }
+
+                    // The watcher did not notice, so it may be watching a folder that no longer exists. Whoever
+                    // is writing the file gets the same time to finish as with a notification.
+                    lock (_signal)
+                    {
+                        _watcherFailed = true;
+                        _changePending = true;
+                        WaitUntilQuiet();
+                    }
+                    if (_disposed)
+                        return;
+                }
+
+                RestartWatcherAfterFailure();
+                TryReload(isBackground: true);
+            }
+        }
+
+        /// <summary>Starts waiting again on every further change, so a burst of saves causes one reload.</summary>
+        private void WaitUntilQuiet()
+        {
+            while (_changePending && !_disposed)
+            {
+                _changePending = false;
+                Monitor.Wait(_signal, _debounce);
+            }
+        }
+
+        private static bool IsUnreadable(Exception ex) => ex is IOException or UnauthorizedAccessException;
+
+        private FileState LoadedState(out bool isUnreadable)
+        {
+            lock (_reloadLock)
+            {
+                isUnreadable = _isUnreadable;
+                return _loadedState;
+            }
+        }
+
+        private void RestartWatcherAfterFailure()
+        {
+            lock (_signal)
+            {
+                if (!_watcherFailed || _disposed)
+                    return;
+            }
+
+            try
+            {
+                StartWatcher();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Usually because the folder is missing. The next check tries again.
+                _logger?.LogDebug(ex, "The folder of rules file {Path} cannot be watched at the moment", _path);
+            }
+        }
+
+        private void StartWatcher()
+        {
+            var watcher = new FileSystemWatcher(Path.GetDirectoryName(_path)!, Path.GetFileName(_path))
+            {
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
+            };
+            try
+            {
+                watcher.Changed += (_, _) => ScheduleReload();
+                watcher.Created += (_, _) => ScheduleReload();
+                watcher.Renamed += (_, _) => ScheduleReload(); // editors that save via a temporary file
+                watcher.Error += OnWatcherError;
+                watcher.EnableRaisingEvents = true;
+            }
+            catch
+            {
+                watcher.Dispose();
+                throw;
+            }
+
+            lock (_signal)
+            {
+                _watcher?.Dispose();
+                _watcher = watcher;
+                _watcherFailed = false;
+                if (_disposed)
+                    watcher.Dispose();
             }
         }
 
         private void OnWatcherError(object sender, ErrorEventArgs e)
         {
-            // Notifications may have been lost, so reload in case the file changed.
+            // Notifications may have been lost, and some errors stop the watcher for good.
             _logger?.LogWarning(e.GetException(), "Watching rules file {Path} reported an error; reloading it", _path);
+            lock (_signal)
+                _watcherFailed = true;
             ScheduleReload();
         }
 
-        private bool TryReload()
+        /// <param name="isBackground">Report only once that the file cannot be read, not on every attempt.</param>
+        private bool TryReload(bool isBackground)
         {
             Workflow next, previous;
+            var wasUnreadable = false;
             try
             {
                 lock (_reloadLock)
@@ -218,7 +324,20 @@ namespace RoslynRules.HotReload
                     if (_disposed)
                         return false;
 
-                    next = Load();
+                    wasUnreadable = _isUnreadable;
+
+                    // Before reading, so that a change made in the meantime is noticed.
+                    _loadedState = FileState.Of(_path);
+                    try
+                    {
+                        next = Load();
+                        _isUnreadable = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        _isUnreadable = _loadedState.Exists && IsUnreadable(ex);
+                        throw;
+                    }
 
                     if (_disposed)
                         return false;
@@ -232,6 +351,9 @@ namespace RoslynRules.HotReload
             catch (Exception ex)
             {
                 if (_disposed)
+                    return false;
+
+                if (isBackground && wasUnreadable && IsUnreadable(ex))
                     return false;
 
                 _logger?.LogError(ex, "Reloading rules file {Path} failed; still serving the last good workflow", _path);
@@ -289,6 +411,26 @@ namespace RoslynRules.HotReload
             {
                 // Usually on a background thread, where an unhandled exception would end the process.
                 _logger?.LogError(ex, "An event handler of the reloader for {Path} threw an exception", _path);
+            }
+        }
+
+        /// <summary>What can be seen of a file without reading it.</summary>
+        private readonly record struct FileState(bool Exists, DateTime LastWriteUtc, long Length)
+        {
+            public static FileState Of(string path)
+            {
+                try
+                {
+                    // Kubernetes replaces what a link points to and leaves the link as it is.
+                    var file = new FileInfo(path);
+                    if (file.LinkTarget is not null && file.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target)
+                        file = target;
+                    return file.Exists ? new FileState(true, file.LastWriteTimeUtc, file.Length) : default;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return default;
+                }
             }
         }
     }

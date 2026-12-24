@@ -40,6 +40,35 @@ workflow.Compile(new RuleParameter("customer", typeof(Customer)));
 var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), customer));
 ```
 
+### 3. Save a workflow
+
+```csharp
+// Adds the workflow, or changes the stored one to match. Rules the workflow no longer has are deleted.
+await db.AddOrUpdateWorkflowAsync(workflow);
+await db.SaveChangesAsync();
+```
+
+The order of the rules is saved as well. The id of a rule must be unique in the whole table, so give the rules of a copied workflow new ids. For a workflow that is certainly new, `db.Add(WorkflowEntity.FromDomainModel(workflow))` works too.
+
+Child rules saved this way also belong to the workflow, so `Include(w => w.Rules)` loads the whole tree.
+
+## Upgrading an Existing Database
+
+`RuleEntity` has a new required column `Position`, the place of a rule among the rules of the same workflow or parent. Add a migration:
+
+```powershell
+dotnet ef migrations add AddRulePosition
+```
+
+Existing rows get `0`. Rules with the same position keep the order in which the database returns them, so nothing changes until you store positions. Saving a workflow with `AddOrUpdateWorkflowAsync` stores them.
+
+New `RuleEntity` objects have priority `0`, like new rules. It was `50`.
+
+## SQL Server
+
+- `Timeout` and `CacheDuration` are stored as `bigint` (ticks), because its `time` type ends at 24 hours. SQL Server cannot convert existing `time` columns. If you have them because you changed the migration by hand, replace the `AlterColumn` calls in the new migration with `DropColumn` and `AddColumn`. The stored durations are lost, so note them first.
+- SQL Server does not allow a cascade from parent rules to child rules next to the one from workflows to rules. Entity Framework deletes the child rules instead, so load them before you delete a parent rule yourself.
+
 ## Entity Mapping
 
 | Entity Property | Domain Property | Notes |
@@ -51,9 +80,10 @@ var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), c
 | `Action` | `Action` | Assignment expression |
 | `IsActive` | `IsActive` | |
 | `Priority` | `Priority` | Execution order |
+| `Position` | Order in the list | Order of rules with the same priority |
 | `Version` | `Version` | SemVer (major.minor.patch) |
-| `Timeout` | `Timeout` | Optional seconds |
-| `CacheDuration` | `CacheDuration` | Optional seconds |
+| `Timeout` | `Timeout` | Optional time |
+| `CacheDuration` | `CacheDuration` | Optional time |
 | `DependsOnRuleId` | `DependsOnRuleId` | Optional dependency |
 | `ParentRuleId` | `ParentRuleId` | Optional parent |
 | `WorkflowId` | `WorkflowId` | Optional workflow ref |

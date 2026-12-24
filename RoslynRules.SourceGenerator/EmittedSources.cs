@@ -56,6 +56,13 @@ internal static class EmittedSources
                 /// <summary>Optional action expression executed when the rule passes.</summary>
                 public string? Action { get; set; }
             }
+
+            /// <summary>The result of an expression with await. It can be a value or still a task, which only its type tells.</summary>
+            internal static class RuleResultValue
+            {
+                public static global::System.Threading.Tasks.ValueTask<bool> Of(bool value) => new global::System.Threading.Tasks.ValueTask<bool>(value);
+                public static global::System.Threading.Tasks.ValueTask<bool> Of(global::System.Threading.Tasks.Task<bool> value) => new global::System.Threading.Tasks.ValueTask<bool>(value);
+            }
         }
         """;
 }

@@ -295,7 +295,7 @@ namespace RoslynRules.Predicates
             => new Rule
             {
                 Description = description ?? $"{parameterName} is {typeof(T).Name}",
-                Expression = $"{parameterName} is {typeof(T).FullName}"
+                Expression = $"{parameterName} is {TypeNameResolver.GetTypeName(typeof(T))}"
             };
 
         // ==================== HELPER ====================

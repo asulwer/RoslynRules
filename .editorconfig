@@ -140,3 +140,7 @@ indent_size = 2
 # Markdown files
 [*.md]
 trim_trailing_whitespace = false
+
+# Library code must not continue on the caller's context, or apps that block on it can deadlock.
+[{RoslynRules,RoslynRules.Json,RoslynRules.Xml,RoslynRules.EntityFrameworkCore}/**.cs]
+dotnet_diagnostic.CA2007.severity = error

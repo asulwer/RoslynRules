@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace RoslynRules.Json;
 
 /// <summary>
-/// JSON converter for <see cref="RuleVersion"> values.
+/// JSON converter for <see cref="RuleVersion"/> values.
 /// Serializes to SemVer 2.0.0 string format.
 /// </summary>
 public sealed class RuleVersionJsonConverter : JsonConverter<RuleVersion>

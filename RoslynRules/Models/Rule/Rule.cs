@@ -259,13 +259,19 @@ namespace RoslynRules.Models
         private Guid? _parentRuleId;
 
         /// <summary>
-        /// Maximum time allowed for rule execution. Null means no timeout.
+        /// Maximum time allowed for rule execution. Null and <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>
+        /// mean no timeout, and so does a time longer than 24 days.
         /// Applies to both Expression and Action execution.
         /// </summary>
         public TimeSpan? Timeout
         {
             get => _timeout;
-            set => Set(ref _timeout, value);
+            set
+            {
+                if (value < TimeSpan.Zero && value != System.Threading.Timeout.InfiniteTimeSpan)
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "A timeout cannot be negative.");
+                Set(ref _timeout, value);
+            }
         }
         private TimeSpan? _timeout;
 

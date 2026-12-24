@@ -94,7 +94,8 @@ public static partial class EligibilityRules
 
 The generator implements the partial method body **and** registers the rule in the provider. The
 method signature supplies the parameter name/type and return type (`bool`, or `Task<bool>` for an
-async rule). The generated method is also directly callable.
+async rule). The generated method is also directly callable. Expressions and actions can use the other
+members of the class, such as constants and private methods.
 
 ### 3. JSON definition files
 
@@ -103,7 +104,6 @@ Author a JSON file and list it as an `AdditionalFiles` entry flagged for the gen
 ```xml
 <ItemGroup>
   <AdditionalFiles Include="Rules\eligibility.json" IsRoslynRulesDefinition="true" />
-  <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="IsRoslynRulesDefinition" />
 </ItemGroup>
 ```
 
@@ -115,6 +115,8 @@ Author a JSON file and list it as an `AdditionalFiles` entry flagged for the gen
   ]
 }
 ```
+
+Child rules (`childRules`) and rules with only an `action` are compiled as well.
 
 `parameter` is workflow-level (one parameter type for the file's rules), matching
 `Workflow.Compile(oneParameter)`. `type` is a fully-qualified type name resolved in your project.
@@ -129,17 +131,28 @@ workflow.BindCompiled(new RoslynRules.Generated.CompiledRuleProvider());
 If the file is changed after the build, rules whose text differs are treated as
 [edited rules](#edited-rules).
 
+## Namespaces
+
+Like at runtime, rules can use `System`, `System.Collections.Generic`, `System.Linq`, `System.Text` and
+`System.Threading.Tasks` without naming them. For other namespaces, write the full type name or add a
+`global using` to your project.
+
 ## Async rules
 
 Expressions/actions that `await` are detected automatically. The generated binding uses an async
 invoker, and `ExecuteAsync` awaits it genuinely (no blocking).
+
+An action whose only `await` is inside a lambda, such as `Task.Run(async () => await Save(o))`, is awaited by the
+generated code, so it must return a task. The runtime compiler starts it without waiting.
 
 ## Diagnostics
 
 | Id | Meaning |
 |----|---------|
 | `RR0001` | Duplicate compiled rule `Id` — only the first is emitted. |
-| `RR0002` | A rule `Id` is not a valid GUID and was skipped. |
+| `RR0002` | A rule `Id` is missing or not a valid GUID, and the rule was skipped. |
+| `RR0003` | Error: a JSON definition file can't be read, so none of its rules are compiled. |
+| `RR0004` | A rule has no expression, action or child rules, and was skipped. |
 
 ## Publishing with Native AOT
 

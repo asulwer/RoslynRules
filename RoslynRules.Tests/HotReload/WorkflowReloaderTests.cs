@@ -50,6 +50,115 @@ namespace RoslynRules.Tests.HotReload
             }
         }
 
+        private WorkflowReloader WatchAndCheck(string file, int checkMs = 100) => WorkflowReloader.Watch(
+            file, Parameter, path => JsonRuleLoader.LoadWorkflowFromFile(path), null, null,
+            TimeSpan.FromMilliseconds(50), null, TimeSpan.FromMilliseconds(checkMs));
+
+        [Fact]
+        public async Task ReplacedFolder_IsNoticed_AndWatchedAgain()
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(_dir, "rules")).FullName;
+            var file = Path.Combine(folder, "rules.json");
+            File.WriteAllText(file, Json("x > 10"));
+            using var reloader = WatchAndCheck(file);
+
+            // The watcher follows the old folder, so it reports nothing about the new one.
+            Directory.Move(folder, folder + "-old");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(file, Json("x > 100"));
+            await Until(() => !Run(reloader, 50));
+
+            File.WriteAllText(file, Json("x > 1"));
+            await Until(() => Run(reloader, 5));
+        }
+
+        [Fact]
+        public async Task MissingFolder_IsReportedOnce_AndPickedUpWhenItIsBack()
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(_dir, "rules")).FullName;
+            var file = Path.Combine(folder, "rules.json");
+            File.WriteAllText(file, Json("x > 10"));
+            using var reloader = WatchAndCheck(file, checkMs: 30);
+            var failures = 0;
+            reloader.ReloadFailed += (_, _) => Interlocked.Increment(ref failures);
+
+            Directory.Move(folder, folder + "-old");
+            await Until(() => Volatile.Read(ref failures) > 0);
+            await Task.Delay(600, TestContext.Current.CancellationToken);
+            Volatile.Read(ref failures).Should().Be(1, "the same problem should not be reported on every check");
+            Run(reloader, 50).Should().BeTrue("the last good version stays in use");
+
+            Directory.Move(folder + "-old", folder);
+            await Until(() => Volatile.Read(ref failures) == 1 && File.Exists(file));
+            File.WriteAllText(file, Json("x > 100"));
+            await Until(() => !Run(reloader, 50));
+        }
+
+        [Fact]
+        public async Task StoppedWatcher_ChangeIsStillNoticed()
+        {
+            File.WriteAllText(_file, Json("x > 10"));
+            using var reloader = WatchAndCheck(_file);
+            Watcher(reloader).EnableRaisingEvents = false; // like a network drive that sends no notifications
+
+            File.WriteAllText(_file, Json("x > 100"));
+
+            await Until(() => !Run(reloader, 50));
+            Watcher(reloader).EnableRaisingEvents.Should().BeTrue("a new watcher replaces the one that missed the change");
+        }
+
+        [Fact]
+        public async Task WatcherError_StartsANewWatcher()
+        {
+            File.WriteAllText(_file, Json("x > 10"));
+            using var reloader = WatchAndCheck(_file, checkMs: 600_000); // only the watcher can notice changes
+            var broken = Watcher(reloader);
+
+            broken.EnableRaisingEvents = false;
+            typeof(FileSystemWatcher).GetMethod("OnError", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(broken, [new ErrorEventArgs(new InternalBufferOverflowException())]);
+            await Until(() => Watcher(reloader) != broken);
+
+            File.WriteAllText(_file, Json("x > 100"));
+            await Until(() => !Run(reloader, 50));
+        }
+
+        [Fact]
+        public async Task LockedFile_IsReportedOnce_AndLoadedWhenReleased()
+        {
+            File.WriteAllText(_file, Json("x > 10"));
+            using var reloader = WatchAndCheck(_file);
+            var failures = 0;
+            reloader.ReloadFailed += (_, _) => Interlocked.Increment(ref failures);
+
+            using (var file = new FileStream(_file, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                file.Write(System.Text.Encoding.UTF8.GetBytes(Json("x > 100")));
+                file.Flush();
+                await Until(() => Volatile.Read(ref failures) > 0);
+                await Task.Delay(1500, TestContext.Current.CancellationToken);
+            }
+
+            await Until(() => !Run(reloader, 50));
+            Volatile.Read(ref failures).Should().Be(1);
+        }
+
+        [Fact]
+        public async Task UnchangedFile_IsNotReloaded()
+        {
+            File.WriteAllText(_file, Json("x > 10"));
+            using var reloader = WatchAndCheck(_file, checkMs: 20);
+            var reloads = 0;
+            reloader.Reloaded += (_, _) => Interlocked.Increment(ref reloads);
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+
+            Volatile.Read(ref reloads).Should().Be(0);
+        }
+
+        private static FileSystemWatcher Watcher(WorkflowReloader reloader) => (FileSystemWatcher)typeof(WorkflowReloader)
+            .GetField("_watcher", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(reloader)!;
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

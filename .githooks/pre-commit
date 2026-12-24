@@ -1,12 +1,27 @@
 #!/bin/sh
 # Builds the solution and runs every test. The commit is refused if anything fails.
 # Tests run only here, not on GitHub. Enable once per clone: git config core.hooksPath .githooks
+#
+# What is tested is a copy of exactly what is being committed, so changes that are not staged or files that
+# were not added cannot hide a problem. The copy stays in .pre-commit, which makes the next build faster.
 
-cd "$(git rev-parse --show-toplevel)" || exit 1
+copy="$(git rev-parse --show-toplevel)/.pre-commit" || exit 1
+tree=$(git write-tree) || exit 1
 out=$(mktemp -d) || exit 1
 trap 'rm -rf "$out"' EXIT
 
-echo "pre-commit: building..."
+# Only touches files that differ from the last time. The copy has its own index and leaves yours alone.
+mkdir -p "$copy/tree" || exit 1
+if ! GIT_INDEX_FILE="$copy/index" git --work-tree="$copy/tree" read-tree --reset -u "$tree"; then
+    echo "pre-commit: could not copy the files to test. Delete $copy and try again."
+    exit 1
+fi
+
+# The tools below must not use the repository or index of the commit in progress.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+cd "$copy/tree" || exit 1
+
+echo "pre-commit: building what is being committed..."
 # No node reuse or shared compiler, so no build processes are left running afterwards.
 if ! dotnet build RoslynRules.slnx -c Release -nodeReuse:false -p:UseSharedCompilation=false -v quiet >"$out/build" 2>&1; then
     cat "$out/build"

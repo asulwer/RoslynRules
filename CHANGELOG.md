@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.23-3] - 2026-12-23
+
+### Removed
+
+- `RuleExecutionContext`, which the engine never filled in, and `RuleContext`, which apps could no longer get. Let a rule's action store its outcome in the parameter to pass it on
+
+### Changed
+
+- **Entity Framework: existing databases need a migration.** `RuleEntity` has a new required column `Position`, which keeps the order of rules with the same priority and of child rules. Existing rows get `0` and keep their current order
+- New `RuleEntity` objects have priority `0`, like new rules. It was `50`
+- Entity Framework on SQL Server stores `Timeout` and `CacheDuration` as `bigint`, because `time` ends at 24 hours. If you created these tables by hand, see the README of the package
+- `Rule.Timeout` refuses negative values. Such a rule failed or never finished
+- `ExecuteParallelAsync` returns results in the order the rules run, like all other methods. It returned them in the order they were added
+- `ExecuteParallel` throws the same errors as `Execute`, instead of an `AggregateException` around them
+- Cancelling a run stops it before the next child rule, expression or action. It only stopped between rules
+
+### Added
+
+- `AddOrUpdateWorkflowAsync` and `WorkflowEntity.FromDomainModel` save a workflow with Entity Framework, including the order of its rules
+- The source generator compiles child rules and rules with only an action from JSON files, and reports files it can't read (`RR0003`) and rules without any code (`RR0004`). It skipped them silently
+- The packages contain the code comments for IntelliSense, and symbols with links to the source code for debugging
+- The file version of every DLL shows the release it belongs to. Package `1.0.261223.2344` would have `1.26.1223.2344`. It was always `1.0.0.0`
+- JSON files for the source generator no longer need a `CompilerVisibleItemMetadata` line in the project. An existing one can stay
+
+### Fixed
+
+- The Entity Framework tables could not be created on SQL Server
+- Adding a new `RuleEntity` to a workflow loaded with Entity Framework failed when saving
+- A `Timeout` longer than 24 days made the methods without `async` fail and could make the async methods wait forever. It means no timeout now
+- Hot reload gave up on a file that another program kept locked for more than a second
+- Errors of a rule that had already timed out were reported as unhandled
+- With all threads busy, the async methods could accept the result of a rule that took longer than its timeout
+- Hot reload stopped working for good when the folder was replaced or the file system watcher failed, and never noticed changes on drives that send no notifications. It now starts watching again and also checks the file every five seconds
+- **Loading rules from XML silently replaced values it could not read.** `IsActive="0"` switched a rule on, and a typo in `DependsOnRuleId` dropped the dependency. `0` and `1` work now, and a value that can't be read throws `FormatException` with the rule and line
+- JSON validation rejected files saved by the library when a rule had no child rules, failed on a `priority` that is not a whole number, and did not check child rules completely. It also accepts rules with only an action
+- Rules in a partial class can use the other members of that class
+- Generated rules know the same namespaces as rules compiled at runtime
+- An expression with `await` only compiled when it started with it. `(await GetScore(x)) > 3` and `x > 0 && await Check(x)` work now, and so do actions with only `await foreach` or `await using`
+- `ValidateSemantics` rejected actions with `await`
+- Waiting for an async method on the UI thread of a desktop app could block the app forever. After an `await`, rules and their event handlers continue on a background thread now
+- A rule that timed out was missing from its `Metrics` and its log
+- `RuleTest.ExpectInactive` passed for active rules
+- Parameter types that are generic, nested in a generic type or arrays with several dimensions did not compile
+
 ## [2026.12.23-2] - 2026-12-23
 
 ### Breaking Changes

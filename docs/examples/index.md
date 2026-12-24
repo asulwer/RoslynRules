@@ -17,7 +17,7 @@ Quick-reference code snippets for common scenarios.
 - [Parent with Child Rules](#parent-with-child-rules)
 - [Wrapping Multiple Values](#wrapping-multiple-values)
 - [Async Rule](#async-rule)
-- [Returning Multiple Values](#returning-multiple-values)
+- [Returning Values](#returning-values)
 - [Workflow with Multiple Rules](#workflow-with-multiple-rules)
 - [Dependency Chaining](#dependency-chaining)
 - [Logging with Serilog](#logging-with-serilog)
@@ -154,27 +154,31 @@ workflow.Compile(parameters);
 var results = await workflow.ExecuteParallelAsync(parameters);
 ```
 
-## Returning Multiple Values
+## Returning Values
 
-Wrap outputs in a struct:
+A rule tells you whether it passed. To get more out of it, let its `Action` store the outcome in the parameter:
 
 ```csharp
-public struct ValidationResult
+public class PriceCheck
 {
-    public bool IsAdult { get; set; }
-    public bool IsPremium { get; set; }
+    public Customer Customer { get; set; }
+    public decimal Discount { get; set; } // filled in by the rules
 }
 
 var rule = new Rule
 {
-    Expression = "new ValidationResult { 
-        IsAdult = customer.Age >= 18,
-        IsPremium = customer.Age >= 65
-    }"
+    Expression = "check.Customer.Age >= 65",
+    Action = "check.Discount = 0.10m"
 };
+var workflow = new Workflow { Rules = { rule } };
 
-// Access result.Value as ValidationResult
+var check = new PriceCheck { Customer = customer };
+workflow.Execute(new RuleParameter("check", typeof(PriceCheck), check)).ToList();
+
+Console.WriteLine(check.Discount);
 ```
+
+Rules that depend on this one can use the value too. An action doesn't return a value itself: `RuleResult.Value` is `null` for normal rules.
 
 ## Workflow with Multiple Rules
 

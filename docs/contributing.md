@@ -39,7 +39,8 @@ dotnet build --configuration Release
 ### Test
 
 The tests run on your machine, not on GitHub. The commit hook runs all of them before each commit and
-refuses the commit if anything fails. To run them yourself, use Test Explorer in Visual Studio, or:
+refuses the commit if anything fails. It tests exactly what you are committing, so stage everything that
+belongs together. To run them yourself, use Test Explorer in Visual Studio, or:
 
 ```bash
 # All tests
