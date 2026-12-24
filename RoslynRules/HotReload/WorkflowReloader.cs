@@ -45,6 +45,7 @@ namespace RoslynRules.HotReload
         private bool _watcherFailed; // guarded by _signal
         private FileSystemWatcher? _watcher; // guarded by _signal
         private FileState _loadedState; // guarded by _reloadLock
+        private bool _isUnreadable; // guarded by _reloadLock; the file is there, but could not be read
         private volatile Workflow _current;
         private volatile bool _disposed;
 
@@ -162,7 +163,7 @@ namespace RoslynRules.HotReload
         public bool ReloadNow()
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return TryReload();
+            return TryReload(isBackground: false);
         }
 
         /// <summary>
@@ -207,9 +208,11 @@ namespace RoslynRules.HotReload
 
                 if (!wasNotified)
                 {
-                    if (FileState.Of(_path) == LoadedState())
+                    if (FileState.Of(_path) == LoadedState(out var isUnreadable))
                     {
                         RestartWatcherAfterFailure();
+                        if (isUnreadable)
+                            TryReload(isBackground: true); // another program may have released it by now
                         continue;
                     }
 
@@ -226,7 +229,7 @@ namespace RoslynRules.HotReload
                 }
 
                 RestartWatcherAfterFailure();
-                TryReload();
+                TryReload(isBackground: true);
             }
         }
 
@@ -240,10 +243,15 @@ namespace RoslynRules.HotReload
             }
         }
 
-        private FileState LoadedState()
+        private static bool IsUnreadable(Exception ex) => ex is IOException or UnauthorizedAccessException;
+
+        private FileState LoadedState(out bool isUnreadable)
         {
             lock (_reloadLock)
+            {
+                isUnreadable = _isUnreadable;
                 return _loadedState;
+            }
         }
 
         private void RestartWatcherAfterFailure()
@@ -304,9 +312,11 @@ namespace RoslynRules.HotReload
             ScheduleReload();
         }
 
-        private bool TryReload()
+        /// <param name="isBackground">Report only once that the file cannot be read, not on every attempt.</param>
+        private bool TryReload(bool isBackground)
         {
             Workflow next, previous;
+            var wasUnreadable = false;
             try
             {
                 lock (_reloadLock)
@@ -314,9 +324,20 @@ namespace RoslynRules.HotReload
                     if (_disposed)
                         return false;
 
+                    wasUnreadable = _isUnreadable;
+
                     // Before reading, so that a change made in the meantime is noticed.
                     _loadedState = FileState.Of(_path);
-                    next = Load();
+                    try
+                    {
+                        next = Load();
+                        _isUnreadable = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        _isUnreadable = _loadedState.Exists && IsUnreadable(ex);
+                        throw;
+                    }
 
                     if (_disposed)
                         return false;
@@ -330,6 +351,9 @@ namespace RoslynRules.HotReload
             catch (Exception ex)
             {
                 if (_disposed)
+                    return false;
+
+                if (isBackground && wasUnreadable && IsUnreadable(ex))
                     return false;
 
                 _logger?.LogError(ex, "Reloading rules file {Path} failed; still serving the last good workflow", _path);

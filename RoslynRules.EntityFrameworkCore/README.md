@@ -48,7 +48,7 @@ await db.AddOrUpdateWorkflowAsync(workflow);
 await db.SaveChangesAsync();
 ```
 
-The order of the rules is saved as well. For a workflow that is certainly new, `db.Add(WorkflowEntity.FromDomainModel(workflow))` works too.
+The order of the rules is saved as well. The id of a rule must be unique in the whole table, so give the rules of a copied workflow new ids. For a workflow that is certainly new, `db.Add(WorkflowEntity.FromDomainModel(workflow))` works too.
 
 Child rules saved this way also belong to the workflow, so `Include(w => w.Rules)` loads the whole tree.
 
@@ -66,7 +66,7 @@ New `RuleEntity` objects have priority `0`, like new rules. It was `50`.
 
 ## SQL Server
 
-- `Timeout` and `CacheDuration` are stored as `bigint` (ticks), because its `time` type ends at 24 hours.
+- `Timeout` and `CacheDuration` are stored as `bigint` (ticks), because its `time` type ends at 24 hours. SQL Server cannot convert existing `time` columns. If you have them because you changed the migration by hand, replace the `AlterColumn` calls in the new migration with `DropColumn` and `AddColumn`. The stored durations are lost, so note them first.
 - SQL Server does not allow a cascade from parent rules to child rules next to the one from workflows to rules. Entity Framework deletes the child rules instead, so load them before you delete a parent rule yourself.
 
 ## Entity Mapping

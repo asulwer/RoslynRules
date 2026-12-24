@@ -21,7 +21,9 @@ namespace RoslynRules.Execution
             ExpressionText = source.Expression ?? string.Empty;
             ActionText = source.Action ?? string.Empty;
             Priority = source.Priority;
-            Timeout = source.Timeout;
+
+            // Infinite, or longer than the system can wait for (24 days).
+            Timeout = source.Timeout is { } limit && limit != System.Threading.Timeout.InfiniteTimeSpan && limit.TotalMilliseconds <= int.MaxValue ? limit : null;
             CacheDuration = source.CacheDuration;
             DependsOnRuleId = source.DependsOnRuleId;
 

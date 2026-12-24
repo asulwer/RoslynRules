@@ -124,6 +124,26 @@ namespace RoslynRules.Tests.HotReload
         }
 
         [Fact]
+        public async Task LockedFile_IsReportedOnce_AndLoadedWhenReleased()
+        {
+            File.WriteAllText(_file, Json("x > 10"));
+            using var reloader = WatchAndCheck(_file);
+            var failures = 0;
+            reloader.ReloadFailed += (_, _) => Interlocked.Increment(ref failures);
+
+            using (var file = new FileStream(_file, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                file.Write(System.Text.Encoding.UTF8.GetBytes(Json("x > 100")));
+                file.Flush();
+                await Until(() => Volatile.Read(ref failures) > 0);
+                await Task.Delay(1500, TestContext.Current.CancellationToken);
+            }
+
+            await Until(() => !Run(reloader, 50));
+            Volatile.Read(ref failures).Should().Be(1);
+        }
+
+        [Fact]
         public async Task UnchangedFile_IsNotReloaded()
         {
             File.WriteAllText(_file, Json("x > 10"));

@@ -51,20 +51,27 @@ namespace RoslynRules.Compiler
             
             var methodSignature = BuildMethodSignature(logicalReturnType, parameterNames, parameterTypes, isAsync);
             
-            // For async methods: only await the whole expression when it does not do so itself
             // For void return types (sync or async), don't add 'return'
-            string returnKeyword;
-            if (logicalReturnType == typeof(void))
+            var statement = logicalReturnType == typeof(void) ? expression : $"return {expression}";
+            var helpers = "";
+            if (isAsync && logicalReturnType != typeof(void))
             {
-                returnKeyword = "";
-            }
-            else if (isAsync)
-            {
-                returnKeyword = usage.HasOwnAwait ? "return " : "return await ";
-            }
-            else
-            {
-                returnKeyword = "return ";
+                if (usage.HasOwnAwait || logicalReturnType == typeof(bool))
+                {
+                    // The result can still be a task, as in Check(x, await Load(x)). Only its type tells, so the
+                    // C# compiler picks the method that fits.
+                    var type = TypeNameResolver.GetTypeName(logicalReturnType);
+                    const string tasks = "global::System.Threading.Tasks";
+                    statement = $"return await __Result({expression})";
+                    helpers = $@"
+    private static {tasks}.ValueTask<{type}> __Result({type} value) => new {tasks}.ValueTask<{type}>(value);
+    private static {tasks}.ValueTask<{type}> __Result({tasks}.Task<{type}> value) => new {tasks}.ValueTask<{type}>(value);
+";
+                }
+                else
+                {
+                    statement = $"return await {expression}";
+                }
             }
             var usingStatements = BuildUsingStatements(additionalNamespaces, isAsync);
 
@@ -75,9 +82,9 @@ public static class ExpressionAssembly
 {{
     {methodSignature}
     {{
-        {returnKeyword}{expression};
+        {statement};
     }}
-}}
+{helpers}}}
 ";
             return code;
         }

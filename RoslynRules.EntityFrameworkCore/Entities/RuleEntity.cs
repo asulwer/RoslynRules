@@ -80,7 +80,7 @@ public class RuleEntity
     {
         Description = rule.Description;
         DescriptionKey = rule.DescriptionKey;
-        Expression = rule.Expression;
+        Expression = rule.Expression ?? string.Empty;
         Action = string.IsNullOrEmpty(rule.Action) ? null : rule.Action;
         IsActive = rule.IsActive;
         Priority = rule.Priority;

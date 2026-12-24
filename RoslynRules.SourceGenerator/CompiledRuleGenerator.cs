@@ -223,13 +223,13 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             {
                 var r = m.Model;
                 var usage = AwaitUsage.Of(r.Expression);
-                var body = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Expression})" : $"({r.Expression})";
+                var body = usage.IsAsync ? $"await global::RoslynRules.Generated.RuleResultValue.Of({r.Expression})" : $"({r.Expression})";
                 sb.AppendLine($"{indent}    {m.Accessibility} static {(usage.IsAsync ? "async " : "")}partial {m.ReturnTypeFqn} {m.MethodName}({r.ParameterTypeFqn} {r.ParameterName}) => {body};");
 
                 // The provider calls this code, which is here so that the rule can use the members of the class.
                 if (Guid.TryParse(r.Id, out var id) && seen.Add(id.ToString("D")))
                 {
-                    var call = $"{m.MethodName}(({r.ParameterTypeFqn})v!)";
+                    var call = $"{m.MethodName}(({r.ParameterTypeFqn})__value!)";
                     AppendThunks(sb, r with { Id = id.ToString("D") }, indent + "    ",
                         expression: m.ReturnsTask ? $"(object?)await {call}" : $"(object?){call}", isExpressionAsync: m.ReturnsTask);
                 }
@@ -343,7 +343,7 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         foreach (var r in emitted.Where(r => r.CodeClass is null))
         {
             var usage = AwaitUsage.Of(r.Expression);
-            var value = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Expression})" : r.Expression;
+            var value = usage.IsAsync ? $"await RuleResultValue.Of({r.Expression})" : r.Expression;
             AppendThunks(sb, r, "        ", $"(object?)(bool)({value})", usage.IsAsync);
         }
         sb.AppendLine("    }");
@@ -374,20 +374,21 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
     private static void AppendThunks(StringBuilder sb, RuleModel r, string indent, string expression, bool isExpressionAsync)
     {
         var key = Key(r.Id);
-        var parameter = $"var {r.ParameterName} = ({r.ParameterTypeFqn})v!;";
+        var parameter = $"var {r.ParameterName} = ({r.ParameterTypeFqn})__value!;";
         var visibility = r.CodeClass is null ? "public" : "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)] internal";
 
         if (r.Expression is not null)
         {
-            sb.AppendLine($"{indent}{visibility} static {(isExpressionAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Expr_{key}(object? v)");
-            sb.AppendLine($"{indent}{{ {parameter} return {expression}; }}");
+            sb.AppendLine($"{indent}{visibility} static {(isExpressionAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Expr_{key}(object? __value)");
+            // In a partial class this only calls the method, which can have the same name as the parameter.
+            sb.AppendLine($"{indent}{{ {(r.CodeClass is null ? parameter + " " : "")}return {expression}; }}");
         }
 
         if (r.Action is not null)
         {
             var usage = AwaitUsage.Of(r.Action);
             var statement = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Action});" : $"{r.Action};";
-            sb.AppendLine($"{indent}{visibility} static {(usage.IsAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Act_{key}(object? v)");
+            sb.AppendLine($"{indent}{visibility} static {(usage.IsAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Act_{key}(object? __value)");
             sb.AppendLine($"{indent}{{ {parameter} {statement} return (object?)null; }}");
         }
     }
@@ -449,10 +450,16 @@ internal readonly record struct AwaitUsage(bool IsAsync, bool HasOwnAwait)
         if (code is null || !code.Contains("await"))
             return default;
 
-        var awaits = CSharpSyntaxTree.ParseText(code).GetRoot().DescendantNodes().OfType<AwaitExpressionSyntax>().ToList();
+        // Read as an expression first: as a statement, "a < await b" looks like the start of a generic type.
+        var tree = CSharpSyntaxTree.ParseText("class C { async object M() => " + code + "\n; }");
+        if (tree.GetDiagnostics().Any())
+            tree = CSharpSyntaxTree.ParseText("class C { async void M() {" + code + "\n;} }");
+
+        // The keyword also covers await foreach and await using.
+        var awaits = tree.GetRoot().DescendantTokens().Where(t => t.IsKind(SyntaxKind.AwaitKeyword)).ToList();
 
         // An await inside a lambda belongs to that lambda. The code around it returns a task then.
         return new AwaitUsage(awaits.Count > 0,
-            awaits.Exists(a => !a.Ancestors().Any(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)));
+            awaits.Exists(a => !a.Parent!.AncestorsAndSelf().Any(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)));
     }
 }

@@ -117,6 +117,55 @@ namespace RoslynRules.Tests.Execution
             await workflow.Awaiting(w => w.ExecuteParallelAsync(X)).Should().ThrowAsync<RuleTimeoutException>();
         }
 
+        public static bool IsPositive(int x) => x > 0;
+        public static Task<bool> IsPositiveAsync(int x) => Task.FromResult(x > 0);
+
+        [Theory]
+        [InlineData("RoslynRules.Tests.Execution.AsyncBehaviorTests.IsPositiveAsync(await Task.FromResult(x))")] // still a task
+        [InlineData("RoslynRules.Tests.Execution.AsyncBehaviorTests.IsPositive(await Task.FromResult(x))")]
+        [InlineData("x < await Task.FromResult(9)")] // not the start of a generic type
+        [InlineData("x.CompareTo(1) < await Task.FromResult(9) && x > await Task.FromResult(1)")]
+        [InlineData("new List<Func<Task<int>>> { async () => await Task.FromResult(1) }.Count == 1")] // only in a lambda, not a task
+        public async Task Await_WorksWhateverTheTypeOfTheExpression(string expression)
+        {
+            var workflow = Create(new Rule { Expression = expression });
+
+            workflow.Execute(X).Single().Success.Should().BeTrue();
+            (await workflow.ExecuteParallelAsync(X, TestContext.Current.CancellationToken)).Single().Success.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task Action_WithOnlyAwaitForeachOrUsing_IsAsync()
+        {
+            foreach (var action in new[]
+            {
+                "await foreach (var i in RoslynRules.Tests.Execution.AsyncBehaviorTests.Numbers()) { }",
+                "await using (new System.IO.MemoryStream()) { }"
+            })
+            {
+                (await Create(new Rule { Action = action }).ExecuteParallelAsync(X, TestContext.Current.CancellationToken)).Single().Success.Should().BeTrue();
+            }
+        }
+
+        public static async IAsyncEnumerable<int> Numbers() { await Task.Yield(); yield return 1; }
+
+        [Theory]
+        [InlineData(-1d)] // Timeout.InfiniteTimeSpan
+        [InlineData(30d * 24 * 3600 * 1000)]
+        [InlineData(60d * 24 * 3600 * 1000)]
+        [InlineData(null)] // TimeSpan.MaxValue
+        public async Task Timeout_LongerThanTheSystemCanWait_MeansNoTimeout(double? milliseconds)
+        {
+            var workflow = Create(new Rule { Expression = "x > 1", Timeout = milliseconds is { } ms ? TimeSpan.FromMilliseconds(ms) : TimeSpan.MaxValue });
+
+            workflow.Execute(X).Single().Success.Should().BeTrue();
+            (await workflow.ExecuteParallelAsync(X, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken)).Single().Success.Should().BeTrue();
+        }
+
+        [Fact]
+        public void Timeout_Negative_IsRefused()
+            => new Rule().Invoking(r => r.Timeout = TimeSpan.FromSeconds(-1)).Should().Throw<ArgumentOutOfRangeException>();
+
         // Runs alone, because it keeps every thread busy.
         [Theory]
         [InlineData(false)]

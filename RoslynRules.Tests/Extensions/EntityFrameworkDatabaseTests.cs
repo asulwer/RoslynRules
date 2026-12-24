@@ -177,6 +177,45 @@ namespace RoslynRules.Tests.Extensions
         }
 
         [Fact]
+        public async Task WorkflowStoredTwiceBeforeSaving_KeepsTheLastVersion()
+        {
+            var workflow = Sample();
+            await using (var db = Open())
+            {
+                await db.AddOrUpdateWorkflowAsync(workflow, TestContext.Current.CancellationToken);
+                workflow.Rules.Remove(workflow.Rules[1]);
+                workflow.Rules.Add(new Rule { Description = "action", Expression = null!, Action = "x.ToString()" });
+                await db.AddOrUpdateWorkflowAsync(workflow, TestContext.Current.CancellationToken);
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+
+            Load().Rules.Select(r => r.Description).Should().Equal("first", "third", "action");
+            using var check = Open();
+            check.Rules.Count().Should().Be(3);
+        }
+
+        [Fact]
+        public async Task StoredWorkflowChangedTwiceBeforeSaving_KeepsTheLastVersion()
+        {
+            Save(Sample());
+            var workflow = Load();
+            await using (var db = Open())
+            {
+                workflow.Rules.Add(new Rule { Description = "temporary", Expression = "true", ChildRules = { new Rule { Description = "child", Expression = "true" } } });
+                workflow.Rules[1].ChildRules.Add(new Rule { Description = "temporary child", Expression = "true" });
+                await db.AddOrUpdateWorkflowAsync(workflow, TestContext.Current.CancellationToken);
+                workflow.Rules.Remove(workflow.Rules[3]);
+                workflow.Rules.Remove(workflow.Rules[1]);
+                await db.AddOrUpdateWorkflowAsync(workflow, TestContext.Current.CancellationToken);
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+
+            ShouldBeSame(Load(), workflow);
+            using var check = Open();
+            check.Rules.Count().Should().Be(2);
+        }
+
+        [Fact]
         public async Task ChildRulesThatOnlyKnowTheirParent_AreUpdatedToo()
         {
             var workflow = Sample();

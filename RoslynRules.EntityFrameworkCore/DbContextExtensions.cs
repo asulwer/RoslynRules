@@ -52,7 +52,8 @@ public static class DbContextExtensions
 
     /// <summary>
     /// Stores a workflow with all its rules: adds it, or changes the stored one to match. Rules that the workflow
-    /// no longer has are deleted. Call SaveChanges afterwards.
+    /// no longer has are deleted. Call SaveChanges afterwards. The id of a rule must be unique in the whole table,
+    /// so give the rules of a copied workflow new ids.
     /// </summary>
     /// <returns>The entity of the workflow, tracked by the context.</returns>
     public static async Task<WorkflowEntity> AddOrUpdateWorkflowAsync(
@@ -60,6 +61,14 @@ public static class DbContextExtensions
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(workflow);
+
+        // Added before, but not saved yet.
+        var added = context.Set<WorkflowEntity>().Local.FirstOrDefault(w => w.Id == workflow.Id && context.Entry(w).State == EntityState.Added);
+        if (added is not null)
+        {
+            Remove(added.UpdateFrom(workflow));
+            return added;
+        }
 
         var entity = await context.Set<WorkflowEntity>().Include(w => w.Rules)
             .AsTracking().FirstOrDefaultAsync(w => w.Id == workflow.Id, cancellationToken).ConfigureAwait(false);
@@ -77,7 +86,20 @@ public static class DbContextExtensions
             parents = children.Select(r => r.Id).Where(known.Add).ToList();
         }
 
-        context.RemoveRange(entity.UpdateFrom(workflow));
+        Remove(entity.UpdateFrom(workflow));
         return entity;
+
+        void Remove(List<RuleEntity> rules)
+        {
+            foreach (var entry in rules.Select(r => context.Entry(r)))
+            {
+                // Removing a parent also takes care of its child rules. Those that were never saved are then no
+                // longer tracked, and removing them again would try to delete a row that does not exist.
+                if (entry.State == EntityState.Added)
+                    entry.State = EntityState.Detached;
+                else if (entry.State != EntityState.Detached)
+                    entry.State = EntityState.Deleted;
+            }
+        }
     }
 }

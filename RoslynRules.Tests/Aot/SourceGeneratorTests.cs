@@ -107,6 +107,8 @@ namespace RoslynRules.Tests.Aot
         [InlineData("(await Task.FromResult(o.Total)) > 100")]
         [InlineData("o.Total > 0 && await Task.FromResult(true)")]
         [InlineData("Task.Run(async () => { await Task.Yield(); return o.Total > 0; })")]
+        [InlineData("Task.Run(() => o.Total > 0, await Task.FromResult(default(System.Threading.CancellationToken)))")] // still a task
+        [InlineData("o.Items.Count < await Task.FromResult(9)")]
         public async Task Expression_WorksTheSameAsAtRuntime(string expression)
         {
             var (provider, order) = GenerateAndLoad(Declare(Id1, expression));
@@ -142,6 +144,9 @@ namespace RoslynRules.Tests.Aot
 
                         [RoslynRules.Generated.Rule("{{Id3}}", "await Ask(o) && o.Total > 0")]
                         public static partial System.Threading.Tasks.Task<bool> WithAwait(Order o);
+
+                        [RoslynRules.Generated.Rule("aaaaaaaa-0000-0000-0000-000000000004", "Ask(await System.Threading.Tasks.Task.FromResult(v))", Action = "var x = v.Total; v.Note += x > 0 ? \"y\" : \"\"")]
+                        public static partial System.Threading.Tasks.Task<bool> v(Order v);
                     }
                 }
 
@@ -188,6 +193,7 @@ namespace RoslynRules.Tests.Aot
         [InlineData("{ \"rules\": [ }", "RR0003", DiagnosticSeverity.Error)]
         [InlineData("", "RR0003", DiagnosticSeverity.Error)]
         [InlineData("[]", "RR0003", DiagnosticSeverity.Error)]
+        [InlineData("{", "RR0003", DiagnosticSeverity.Error)]
         [InlineData("{ \"Rules\": [] }", "RR0003", DiagnosticSeverity.Error)]
         [InlineData("{ \"rules\": [ { \"id\": \"" + Id1 + "\" } ] }", "RR0004", DiagnosticSeverity.Warning)]
         [InlineData("{ \"rules\": [ { \"id\": \"" + Id1 + "\", \"childRules\": [ { \"expression\": \"true\" } ] } ] }", "RR0002", DiagnosticSeverity.Warning)]
@@ -197,7 +203,27 @@ namespace RoslynRules.Tests.Aot
 
             diagnostic.Id.Should().Be(expectedId);
             diagnostic.Severity.Should().Be(severity);
-            diagnostic.GetMessage().Should().Contain("rules.json");
+            diagnostic.GetMessage().Should().Contain("rules.json").And.NotContain("Index");
+        }
+
+        [Fact]
+        public void PartialMethod_WithAnInvalidId_StillCompiles()
+        {
+            var (diagnostics, result) = Generate("""
+                namespace Shop.Rules
+                {
+                    [RoslynRules.Generated.RoslynRulesClass]
+                    public static partial class Checks
+                    {
+                        [RoslynRules.Generated.Rule("x", "await System.Threading.Tasks.Task.FromResult(true)")]
+                        public static partial System.Threading.Tasks.Task<bool> Any(Order o);
+                    }
+                }
+
+                """);
+
+            diagnostics.Should().ContainSingle().Which.Id.Should().Be("RR0002");
+            result.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
         }
 
         [Fact]

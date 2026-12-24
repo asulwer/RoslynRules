@@ -142,6 +142,9 @@ Like at runtime, rules can use `System`, `System.Collections.Generic`, `System.L
 Expressions/actions that `await` are detected automatically. The generated binding uses an async
 invoker, and `ExecuteAsync` awaits it genuinely (no blocking).
 
+An action whose only `await` is inside a lambda, such as `Task.Run(async () => await Save(o))`, is awaited by the
+generated code, so it must return a task. The runtime compiler starts it without waiting.
+
 ## Diagnostics
 
 | Id | Meaning |

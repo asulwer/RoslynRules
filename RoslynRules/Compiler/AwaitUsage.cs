@@ -16,12 +16,18 @@ namespace RoslynRules.Compiler
             if (string.IsNullOrWhiteSpace(code) || !code.Contains("await"))
                 return default;
 
-            var awaits = CSharpSyntaxTree.ParseText(code).GetRoot().DescendantNodes().OfType<AwaitExpressionSyntax>().ToList();
+            // Read as an expression first: as a statement, "a < await b" looks like the start of a generic type.
+            var tree = CSharpSyntaxTree.ParseText("class C { async object M() => " + code + "\n; }");
+            if (tree.GetDiagnostics().Any())
+                tree = CSharpSyntaxTree.ParseText("class C { async void M() {" + code + "\n;} }");
+
+            // The keyword also covers await foreach and await using.
+            var awaits = tree.GetRoot().DescendantTokens().Where(t => t.IsKind(SyntaxKind.AwaitKeyword)).ToList();
 
             // An await inside a lambda belongs to that lambda. The code around it returns a task then, as in
             // Task.Run(async () => await ...).
             return new AwaitUsage(awaits.Count > 0,
-                awaits.Exists(a => !a.Ancestors().Any(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)));
+                awaits.Exists(a => !a.Parent!.AncestorsAndSelf().Any(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)));
         }
     }
 }

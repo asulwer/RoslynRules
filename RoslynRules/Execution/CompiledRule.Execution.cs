@@ -192,11 +192,16 @@ namespace RoslynRules.Execution
             if (Task.WaitAny(new Task[] { workTask }, timeout) < 0)
             {
                 cts.Cancel(); // Signal cancellation to the work task
+                IgnoreErrors(workTask);
                 throw new RuleTimeoutException(Id, timeout);
             }
 
             return workTask.GetAwaiter().GetResult();
         }
+
+        /// <summary>Nobody waits for a rule that timed out, so its later errors must not be reported as unhandled.</summary>
+        private static void IgnoreErrors(Task abandoned) => abandoned.ContinueWith(static t => _ = t.Exception,
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
         /// <summary>
         /// Completes a rule skipped via <see cref="RuleExecutingEventArgs.Cancel"/>. The result is
@@ -492,6 +497,7 @@ namespace RoslynRules.Execution
             if (await Task.WhenAny(workTask, timer).ConfigureAwait(false) != workTask)
             {
                 stopRule.Cancel(); // before its next child rule, expression or action
+                IgnoreErrors(workTask);
                 cancellationToken.ThrowIfCancellationRequested(); // this stops the timer too
                 throw new RuleTimeoutException(Id, timeout);
             }
