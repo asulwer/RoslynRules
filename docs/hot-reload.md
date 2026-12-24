@@ -62,3 +62,10 @@ Metrics and cached results also start fresh after each reload. So do edits: chan
 - **Event handlers** run on a background thread. Exceptions they throw are logged if you pass a `logger`, and otherwise ignored.
 - **Security:** rules are compiled as trusted code. Anyone who can write to the rules file can run code in your process.
 - **Native AOT:** not supported, because it needs runtime compilation. `Watch` throws `AotCompatibilityException`.
+
+## Missed Notifications
+
+The system does not report every change to a file: notifications can be lost on network drives, in containers and
+when the whole folder is replaced. The reloader therefore also looks at the size and date of the file every five
+seconds. If the file or its folder is missing, `ReloadFailed` is raised once, the last good version stays in use,
+and the rules are loaded again as soon as the file is back.

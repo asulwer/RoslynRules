@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hot reload stopped working for good when the folder was replaced or the file system watcher failed, and never noticed changes on drives that send no notifications. It now starts watching again and also checks the file every five seconds
 - **Loading rules from XML silently replaced values it could not read.** `IsActive="0"` switched a rule on, and a typo in `DependsOnRuleId` dropped the dependency. `0` and `1` work now, and a value that can't be read throws `FormatException` with the rule and line
 - JSON validation rejected files saved by the library when a rule had no child rules, failed on a `priority` that is not a whole number, and did not check child rules completely. It also accepts rules with only an action
 - Rules in a partial class can use the other members of that class
