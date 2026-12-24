@@ -67,6 +67,10 @@ if (errors.Count > 0)
 
 Validation checks: element ordering, required elements/attributes, GUID format, SemVer format (including prerelease and build metadata), boolean/integer/double types, and nested child rule structure.
 
+### Mistakes in a File
+
+A value that is missing gets its default. A value that is there but can't be read, such as `IsActive="no"`, throws `FormatException` and names the rule and the line. `IsActive` can be `true`, `false`, `1` or `0`.
+
 ### XmlSnapshotSerializer
 
 `XmlSnapshotSerializer` saves and loads immutable `WorkflowSnapshot` and `RuleSnapshot` objects. It works under both JIT and Native AOT.

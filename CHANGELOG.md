@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Loading rules from XML silently replaced values it could not read.** `IsActive="0"` switched a rule on, and a typo in `DependsOnRuleId` dropped the dependency. `0` and `1` work now, and a value that can't be read throws `FormatException` with the rule and line
+- JSON validation rejected files saved by the library when a rule had no child rules, failed on a `priority` that is not a whole number, and did not check child rules completely. It also accepts rules with only an action
 - Rules in a partial class can use the other members of that class
 - Generated rules know the same namespaces as rules compiled at runtime
 - An expression with `await` only compiled when it started with it. `(await GetScore(x)) > 3` and `x > 0 && await Check(x)` work now

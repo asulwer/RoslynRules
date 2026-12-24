@@ -23,7 +23,7 @@ public sealed class XmlSnapshotSerializer : ISnapshotSerializer
     /// <inheritdoc />
     public WorkflowSnapshot DeserializeWorkflow(string data)
     {
-        var element = XDocument.Parse(data).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
+        var element = XDocument.Parse(data, LoadOptions.SetLineInfo).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
         return ToWorkflowSnapshot(element);
     }
 
@@ -37,7 +37,7 @@ public sealed class XmlSnapshotSerializer : ISnapshotSerializer
     /// <inheritdoc />
     public RuleSnapshot DeserializeRule(string data)
     {
-        var element = XDocument.Parse(data).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
+        var element = XDocument.Parse(data, LoadOptions.SetLineInfo).Root ?? throw new InvalidOperationException("Invalid XML: missing root element.");
         return ToRuleSnapshot(element);
     }
 
@@ -114,96 +114,39 @@ public sealed class XmlSnapshotSerializer : ISnapshotSerializer
 
     // ==================== DESERIALIZATION ====================
 
-    private static WorkflowSnapshot ToWorkflowSnapshot(XElement element)
+    private static WorkflowSnapshot ToWorkflowSnapshot(XElement element) => new()
     {
-        var rulesElement = element.Element("Rules");
-        var rules = rulesElement != null
-            ? rulesElement.Elements("RuleSnapshot").Select(ToRuleSnapshot).ToList()
-            : new List<RuleSnapshot>();
+        Id = element.Id(),
+        Version = element.Version(),
+        CreatedAt = element.Date("CreatedAt"),
+        ModifiedAt = element.Date("ModifiedAt"),
+        IsActive = element.IsActive(),
+        Description = element.Text("Description") ?? string.Empty,
+        ModifiedBy = element.Text("ModifiedBy"),
+        Rules = ToRuleSnapshots(element.Element("Rules"))
+    };
 
-        return new WorkflowSnapshot
-        {
-            Id = ParseGuid(element.Attribute("Id")?.Value),
-            Version = ParseVersion(element.Attribute("Version")?.Value),
-            CreatedAt = ParseDateTime(element.Attribute("CreatedAt")?.Value),
-            ModifiedAt = ParseDateTime(element.Attribute("ModifiedAt")?.Value),
-            IsActive = ParseBool(element.Attribute("IsActive")?.Value, true),
-            Description = element.Element("Description")?.Value ?? string.Empty,
-            ModifiedBy = element.Element("ModifiedBy")?.Value,
-            Rules = rules
-        };
-    }
-
-    private static RuleSnapshot ToRuleSnapshot(XElement element)
+    private static RuleSnapshot ToRuleSnapshot(XElement element) => new()
     {
-        TimeSpan? timeout = null;
-        var timeoutElement = element.Element("Timeout");
-        if (timeoutElement != null && double.TryParse(timeoutElement.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var timeoutSeconds))
-            timeout = TimeSpan.FromSeconds(timeoutSeconds);
+        Id = element.Id(),
+        Version = element.Version(),
+        CreatedAt = element.Date("CreatedAt"),
+        ModifiedAt = element.Date("ModifiedAt"),
+        IsActive = element.IsActive(),
+        Priority = element.Priority(),
+        Description = element.Text("Description") ?? string.Empty,
+        DescriptionKey = element.Text("DescriptionKey"),
+        Expression = element.Text("Expression") ?? string.Empty,
+        Action = element.Text("Action") ?? string.Empty,
+        ModifiedBy = element.Text("ModifiedBy"),
+        Timeout = element.Seconds("Timeout"),
+        CacheDuration = element.Seconds("CacheDuration"),
+        WorkflowId = element.OptionalId("WorkflowId"),
+        ParentRuleId = element.OptionalId("ParentRuleId"),
+        DependsOnRuleId = element.OptionalId("DependsOnRuleId"),
+        ChildRules = ToRuleSnapshots(element.Element("ChildRules"))
+    };
 
-        TimeSpan? cacheDuration = null;
-        var cacheDurationElement = element.Element("CacheDuration");
-        if (cacheDurationElement != null && double.TryParse(cacheDurationElement.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var cacheSeconds))
-            cacheDuration = TimeSpan.FromSeconds(cacheSeconds);
-
-        Guid? workflowId = null;
-        var workflowIdElement = element.Element("WorkflowId");
-        if (workflowIdElement != null && Guid.TryParse(workflowIdElement.Value, out var wfId))
-            workflowId = wfId;
-
-        Guid? parentRuleId = null;
-        var parentRuleIdElement = element.Element("ParentRuleId");
-        if (parentRuleIdElement != null && Guid.TryParse(parentRuleIdElement.Value, out var prId))
-            parentRuleId = prId;
-
-        Guid? dependsOnRuleId = null;
-        var dependsOnRuleIdElement = element.Element("DependsOnRuleId");
-        if (dependsOnRuleIdElement != null && Guid.TryParse(dependsOnRuleIdElement.Value, out var drId))
-            dependsOnRuleId = drId;
-
-        var childRulesElement = element.Element("ChildRules");
-        var childRules = childRulesElement != null
-            ? childRulesElement.Elements("RuleSnapshot").Select(ToRuleSnapshot).ToList()
-            : new List<RuleSnapshot>();
-
-        return new RuleSnapshot
-        {
-            Id = ParseGuid(element.Attribute("Id")?.Value),
-            Version = ParseVersion(element.Attribute("Version")?.Value),
-            CreatedAt = ParseDateTime(element.Attribute("CreatedAt")?.Value),
-            ModifiedAt = ParseDateTime(element.Attribute("ModifiedAt")?.Value),
-            IsActive = ParseBool(element.Attribute("IsActive")?.Value, true),
-            Priority = ParseInt(element.Attribute("Priority")?.Value, 0),
-            Description = element.Element("Description")?.Value ?? string.Empty,
-            DescriptionKey = element.Element("DescriptionKey")?.Value,
-            Expression = element.Element("Expression")?.Value ?? string.Empty,
-            Action = element.Element("Action")?.Value ?? string.Empty,
-            ModifiedBy = element.Element("ModifiedBy")?.Value,
-            Timeout = timeout,
-            CacheDuration = cacheDuration,
-            WorkflowId = workflowId,
-            ParentRuleId = parentRuleId,
-            DependsOnRuleId = dependsOnRuleId,
-            ChildRules = childRules
-        };
-    }
-
-    // ==================== PARSING HELPERS ====================
-
-    private static Guid ParseGuid(string? value)
-        => Guid.TryParse(value, out var result) ? result : Guid.NewGuid();
-
-    private static RuleVersion ParseVersion(string? value)
-        => string.IsNullOrEmpty(value) ? new RuleVersion(1, 0, 0) : RuleVersion.Parse(value);
-
-    private static DateTime ParseDateTime(string? value)
-        => DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var result)
-            ? result
-            : DateTime.UtcNow;
-
-    private static bool ParseBool(string? value, bool defaultValue)
-        => bool.TryParse(value, out var result) ? result : defaultValue;
-
-    private static int ParseInt(string? value, int defaultValue)
-        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result) ? result : defaultValue;
+    private static List<RuleSnapshot> ToRuleSnapshots(XElement? list)
+        => list?.Elements("RuleSnapshot").Select(ToRuleSnapshot).ToList() ?? [];
 }

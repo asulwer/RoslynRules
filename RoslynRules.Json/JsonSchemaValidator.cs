@@ -54,13 +54,13 @@ public static class JsonSchemaValidator
         if (!obj.ContainsKey("rules"))
             errors.Add("Missing required field: 'rules'.");
         else
-            ValidateRulesArray(obj["rules"], errors, "rules");
+            ValidateRulesArray(obj["rules"], errors, "rules", canBeEmpty: false);
 
         // Optional field type checks
         if (obj.ContainsKey("isActive") && !IsBoolean(obj["isActive"]))
             errors.Add("Field 'isActive' must be a boolean.");
 
-        if (obj.ContainsKey("modifiedBy") && obj["modifiedBy"]?.GetValueKind() != JsonValueKind.String)
+        if (obj.ContainsKey("modifiedBy") && !IsStringOrNull(obj["modifiedBy"]))
             errors.Add("Field 'modifiedBy' must be a string.");
 
         if (obj.ContainsKey("createdAt") && !IsValidDateTime(obj["createdAt"]))
@@ -97,63 +97,18 @@ public static class JsonSchemaValidator
             return errors;
         }
 
-        // Required fields
-        if (!obj.ContainsKey("id"))
-            errors.Add("Missing required field: 'id'.");
-        else if (!IsValidGuid(obj["id"]))
-            errors.Add("Field 'id' must be a valid GUID string.");
-
-        if (!obj.ContainsKey("description"))
-            errors.Add("Missing required field: 'description'.");
-        else if (obj["description"]?.GetValueKind() != JsonValueKind.String)
-            errors.Add("Field 'description' must be a string.");
-
-        if (!obj.ContainsKey("expression"))
-            errors.Add("Missing required field: 'expression'.");
-        else if (obj["expression"]?.GetValueKind() != JsonValueKind.String)
-            errors.Add("Field 'expression' must be a string.");
-
-        if (obj.ContainsKey("version") && !IsValidVersion(obj["version"]))
-            errors.Add("Field 'version' must be a valid SemVer string (e.g. '1.0.0').");
-
-        // Optional field type checks
-        if (obj.ContainsKey("isActive") && !IsBoolean(obj["isActive"]))
-            errors.Add("Field 'isActive' must be a boolean.");
-
-        if (obj.ContainsKey("priority") && !IsInteger(obj["priority"]))
-            errors.Add("Field 'priority' must be an integer.");
-
-        if (obj.ContainsKey("action") && obj["action"]?.GetValueKind() != JsonValueKind.String)
-            errors.Add("Field 'action' must be a string.");
-
-        if (obj.ContainsKey("cacheDuration") && !IsValidTimeSpan(obj["cacheDuration"]))
-            errors.Add("Field 'cacheDuration' must be a number (seconds) or null.");
-
-        if (obj.ContainsKey("timeout") && !IsValidTimeSpan(obj["timeout"]))
-            errors.Add("Field 'timeout' must be a number (seconds) or null.");
-
-        if (obj.ContainsKey("dependsOnRuleId") && !IsValidGuidOrNull(obj["dependsOnRuleId"]))
-            errors.Add("Field 'dependsOnRuleId' must be a valid GUID string or null.");
-
-        if (obj.ContainsKey("parentRuleId") && !IsValidGuidOrNull(obj["parentRuleId"]))
-            errors.Add("Field 'parentRuleId' must be a valid GUID string or null.");
-
-        if (obj.ContainsKey("workflowId") && !IsValidGuidOrNull(obj["workflowId"]))
-            errors.Add("Field 'workflowId' must be a valid GUID string or null.");
-
-        if (obj.ContainsKey("descriptionKey") && obj["descriptionKey"]?.GetValueKind() != JsonValueKind.String)
-            errors.Add("Field 'descriptionKey' must be a string.");
-
-        if (obj.ContainsKey("childRules"))
-            ValidateRulesArray(obj["childRules"], errors, "childRules");
-
+        ValidateRuleObject(obj, errors, "");
         return errors;
     }
 
     /// <summary>
     /// Validates that a JSON node is a non-empty array of rule objects.
     /// </summary>
-    private static void ValidateRulesArray(JsonNode? node, List<string> errors, string fieldName)
+    /// <param name="node">The list of rules.</param>
+    /// <param name="errors">Receives what is wrong.</param>
+    /// <param name="fieldName">Path of the list in the file.</param>
+    /// <param name="canBeEmpty">A workflow needs rules, but a rule does not need child rules.</param>
+    private static void ValidateRulesArray(JsonNode? node, List<string> errors, string fieldName, bool canBeEmpty)
     {
         if (node is not JsonArray array)
         {
@@ -161,7 +116,7 @@ public static class JsonSchemaValidator
             return;
         }
 
-        if (array.Count == 0)
+        if (array.Count == 0 && !canBeEmpty)
         {
             errors.Add($"Field '{fieldName}' must contain at least one rule.");
             return;
@@ -169,40 +124,62 @@ public static class JsonSchemaValidator
 
         for (int i = 0; i < array.Count; i++)
         {
-            var item = array[i];
-            if (item is not JsonObject ruleObj)
-            {
+            if (array[i] is JsonObject rule)
+                ValidateRuleObject(rule, errors, $"{fieldName}[{i}].");
+            else
                 errors.Add($"Field '{fieldName}[{i}]' must be a rule object.");
-                continue;
-            }
-
-            if (!ruleObj.ContainsKey("id"))
-                errors.Add($"Field '{fieldName}[{i}].id' is required.");
-            else if (!IsValidGuid(ruleObj["id"]))
-                errors.Add($"Field '{fieldName}[{i}].id' must be a valid GUID string.");
-
-            if (!ruleObj.ContainsKey("description"))
-                errors.Add($"Field '{fieldName}[{i}].description' is required.");
-            else if (ruleObj["description"]?.GetValueKind() != JsonValueKind.String)
-                errors.Add($"Field '{fieldName}[{i}].description' must be a string.");
-
-            if (!ruleObj.ContainsKey("expression"))
-                errors.Add($"Field '{fieldName}[{i}].expression' is required.");
-            else if (ruleObj["expression"]?.GetValueKind() != JsonValueKind.String)
-                errors.Add($"Field '{fieldName}[{i}].expression' must be a string.");
-
-            if (ruleObj.ContainsKey("version") && !IsValidVersion(ruleObj["version"]))
-                errors.Add($"Field '{fieldName}[{i}].version' must be a valid SemVer string.");
-
-            if (ruleObj.ContainsKey("isActive") && !IsBoolean(ruleObj["isActive"]))
-                errors.Add($"Field '{fieldName}[{i}].isActive' must be a boolean.");
-
-            if (ruleObj.ContainsKey("priority") && !IsInteger(ruleObj["priority"]))
-                errors.Add($"Field '{fieldName}[{i}].priority' must be an integer.");
         }
     }
 
+    private static void ValidateRuleObject(JsonObject rule, List<string> errors, string path)
+    {
+        void Require(string name, Func<JsonNode?, bool> isValid, string expected)
+        {
+            if (!rule.ContainsKey(name))
+                errors.Add(path.Length == 0 ? $"Missing required field: '{name}'." : $"Field '{path}{name}' is required.");
+            else
+                Check(name, isValid, expected);
+        }
+
+        void Check(string name, Func<JsonNode?, bool> isValid, string expected)
+        {
+            if (rule.TryGetPropertyValue(name, out var value) && !isValid(value))
+                errors.Add($"Field '{path}{name}' must be {expected}.");
+        }
+
+        Require("id", IsValidGuid, "a valid GUID string");
+        Require("description", IsString, "a string");
+
+        // A rule can also consist of an action, or only group child rules.
+        var hasOtherContent = rule["action"] is not null || rule["childRules"] is JsonArray { Count: > 0 };
+        if (hasOtherContent)
+            Check("expression", IsStringOrNull, "a string");
+        else
+            Require("expression", IsString, "a string");
+
+        Check("version", IsValidVersion, "a valid SemVer string (e.g. '1.0.0')");
+        Check("isActive", IsBoolean, "a boolean");
+        Check("priority", IsInteger, "an integer");
+        Check("action", IsStringOrNull, "a string");
+        Check("cacheDuration", IsValidTimeSpan, "a number (seconds) or null");
+        Check("timeout", IsValidTimeSpan, "a number (seconds) or null");
+        Check("dependsOnRuleId", IsValidGuidOrNull, "a valid GUID string or null");
+        Check("parentRuleId", IsValidGuidOrNull, "a valid GUID string or null");
+        Check("workflowId", IsValidGuidOrNull, "a valid GUID string or null");
+        Check("descriptionKey", IsStringOrNull, "a string");
+        Check("modifiedBy", IsStringOrNull, "a string");
+        Check("createdAt", IsValidDateTime, "a valid ISO 8601 date string");
+        Check("modifiedAt", IsValidDateTime, "a valid ISO 8601 date string");
+
+        if (rule.TryGetPropertyValue("childRules", out var children))
+            ValidateRulesArray(children, errors, path + "childRules", canBeEmpty: true);
+    }
+
     // ==================== Type Helpers ====================
+
+    private static bool IsString(JsonNode? node) => node?.GetValueKind() == JsonValueKind.String;
+
+    private static bool IsStringOrNull(JsonNode? node) => node is null || IsString(node);
 
     private static bool IsValidGuid(JsonNode? node)
     {
@@ -261,7 +238,7 @@ public static class JsonSchemaValidator
         if (node is null)
             return false;
         var kind = node.GetValueKind();
-        return kind == JsonValueKind.Number && node.GetValue<int>() is var _;
+        return kind == JsonValueKind.Number && node.AsValue().TryGetValue<int>(out _);
     }
 
     private static bool IsValidDateTime(JsonNode? node)
