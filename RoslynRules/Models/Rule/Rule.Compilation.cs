@@ -1,8 +1,6 @@
-using Microsoft.CodeAnalysis.CSharp;
 using RoslynRules.Exceptions;
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace RoslynRules.Models
@@ -25,7 +23,7 @@ namespace RoslynRules.Models
 
             try
             {
-                var delegateType = IsAsyncExpression(text)
+                var delegateType = Compiler.AwaitUsage.Of(text).IsAsync
                     ? BuildAsyncDelegateType(returnType, parameter)
                     : BuildDelegateType(returnType, parameter);
                 return CompiledDelegateFactory.Wrap(
@@ -35,30 +33,6 @@ namespace RoslynRules.Models
             {
                 throw new RuleCompilationException(rule.Id,
                     $"The {(isAction ? "Action" : "Expression")} of rule '{rule.Description}' (Id: {rule.Id}) does not compile. {ex.Message}", ex);
-            }
-        }
-
-        /// <summary>
-        /// Checks if an expression contains async/await keywords by parsing the syntax tree.
-        /// This avoids false positives from variable names like "awaiting" or string literals.
-        /// </summary>
-        /// <param name="expression">The expression string.</param>
-        /// <returns>True if the expression contains an await expression node.</returns>
-        private static bool IsAsyncExpression(string expression)
-        {
-            if (string.IsNullOrWhiteSpace(expression))
-                return false;
-
-            try
-            {
-                var tree = CSharpSyntaxTree.ParseText(expression);
-                var root = tree.GetRoot();
-                return root.DescendantNodes().Any(n => n is Microsoft.CodeAnalysis.CSharp.Syntax.AwaitExpressionSyntax);
-            }
-            catch
-            {
-                // If parsing fails, fall back to the simple but fragile check
-                return expression.Contains("await");
             }
         }
 

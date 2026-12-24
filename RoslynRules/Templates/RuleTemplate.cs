@@ -104,7 +104,7 @@ namespace RoslynRules.Templates
         private static string FormatType(object value)
         {
             if (value is Type type)
-                return type.FullName ?? type.Name;
+                return TypeNameResolver.GetTypeName(type);
 
             throw new ArgumentException(
                 $"Placeholder of kind '{PlaceholderKind.Type}' requires a System.Type value. " +

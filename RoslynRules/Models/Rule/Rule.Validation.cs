@@ -167,8 +167,10 @@ namespace RoslynRules.Models
             {
                 try
                 {
-                    var delegateType = BuildDelegateType(typeof(object), parameter);
-                    var exprDelegate = CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces);
+                    var delegateType = Compiler.AwaitUsage.Of(Expression).IsAsync
+                        ? BuildAsyncDelegateType(typeof(object), parameter)
+                        : BuildDelegateType(typeof(object), parameter);
+                    CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces);
                 }
                 catch (Exception ex)
                 {
@@ -181,8 +183,10 @@ namespace RoslynRules.Models
             {
                 try
                 {
-                    var delegateType = BuildDelegateType(typeof(void), parameter);
-                    var actionDelegate = CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces);
+                    var delegateType = Compiler.AwaitUsage.Of(Action).IsAsync
+                        ? BuildAsyncDelegateType(typeof(void), parameter)
+                        : BuildDelegateType(typeof(void), parameter);
+                    CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces);
                 }
                 catch (Exception ex)
                 {

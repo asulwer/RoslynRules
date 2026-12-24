@@ -71,7 +71,7 @@ namespace RoslynRules.Testing
             {
                 try
                 {
-                    var result = await test.RunAsync();
+                    var result = await test.RunAsync().ConfigureAwait(false);
                     results.Add(new RuleTestRun(test.ToString(), true, result));
                 }
                 catch (RuleAssertionException ex)

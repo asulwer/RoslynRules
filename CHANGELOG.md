@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `ExecuteParallelAsync` returns results in the order the rules run, like all other methods. It returned them in the order they were added
+- `ExecuteParallel` throws the same errors as `Execute`, instead of an `AggregateException` around them
+- Cancelling a run stops it before the next child rule, expression or action. It only stopped between rules
+
+### Fixed
+
+- An expression with `await` only compiled when it started with it. `(await GetScore(x)) > 3` and `x > 0 && await Check(x)` work now
+- `ValidateSemantics` rejected actions with `await`
+- Waiting for an async method on the UI thread of a desktop app could block the app forever. After an `await`, rules and their event handlers continue on a background thread now
+- A rule that timed out was missing from its `Metrics` and its log
+- `RuleTest.ExpectInactive` passed for active rules
+- Parameter types that are generic, nested in a generic type or arrays with several dimensions did not compile
+
 ## [2026.12.23-2] - 2026-12-23
 
 ### Breaking Changes

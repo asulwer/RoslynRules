@@ -24,6 +24,7 @@ namespace RoslynRules.Testing
         private object? _parameterValue;
         private bool _expectSuccess = true;
         private bool _expectFailure;
+        private bool _expectInactive;
         private Type? _expectedExceptionType;
 
         /// <summary>
@@ -88,6 +89,7 @@ namespace RoslynRules.Testing
         {
             _expectSuccess = true;
             _expectFailure = false;
+            _expectInactive = false;
             return this;
         }
 
@@ -98,6 +100,7 @@ namespace RoslynRules.Testing
         {
             _expectSuccess = false;
             _expectFailure = true;
+            _expectInactive = false;
             return this;
         }
 
@@ -108,6 +111,7 @@ namespace RoslynRules.Testing
         {
             _expectSuccess = false;
             _expectFailure = false;
+            _expectInactive = true;
             return this;
         }
 
@@ -190,10 +194,10 @@ namespace RoslynRules.Testing
         public async Task<RuleResult> RunAsync()
         {
             if (_workflow != null)
-                return await RunWorkflowAsync();
+                return await RunWorkflowAsync().ConfigureAwait(false);
 
             if (_rule != null)
-                return await RunRuleAsync();
+                return await RunRuleAsync().ConfigureAwait(false);
 
             throw new InvalidOperationException("No rule or workflow specified.");
         }
@@ -239,7 +243,7 @@ namespace RoslynRules.Testing
                     results.All(r => r.Success || !r.IsActive),
                     Guid.Empty,
                     _workflow.Description,
-                    true,
+                    _workflow.IsActive,
                     ChildResults: results);
 
             return ApplyAssertions(result);
@@ -255,7 +259,7 @@ namespace RoslynRules.Testing
             _rule.Validate();
 
             var rule = Prepare(_rule, parameter, namespaces);
-            return ApplyAssertions(rule.IsActive ? await rule.ExecuteAsync(new RuleContext(), parameter) : rule.SkipInactive());
+            return ApplyAssertions(rule.IsActive ? await rule.ExecuteAsync(new RuleContext(), parameter).ConfigureAwait(false) : rule.SkipInactive());
         }
 
         private async Task<RuleResult> RunWorkflowAsync()
@@ -269,7 +273,7 @@ namespace RoslynRules.Testing
             _workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
 
             var results = new List<RuleResult>();
-            await foreach (var r in _workflow.ExecuteAsync(parameter))
+            await foreach (var r in _workflow.ExecuteAsync(parameter).ConfigureAwait(false))
             {
                 results.Add(r);
             }
@@ -280,7 +284,7 @@ namespace RoslynRules.Testing
                     results.All(r => r.Success || !r.IsActive),
                     Guid.Empty,
                     _workflow.Description,
-                    true,
+                    _workflow.IsActive,
                     ChildResults: results);
 
             return ApplyAssertions(result);
@@ -296,6 +300,10 @@ namespace RoslynRules.Testing
             if (_expectFailure && (result.Success || !result.IsActive))
                 throw new RuleAssertionException(
                     $"Test '{_name}': expected failure, but rule passed or was inactive.");
+
+            if (_expectInactive && result.IsActive)
+                throw new RuleAssertionException(
+                    $"Test '{_name}': expected an inactive rule, but it is active.");
 
             if (_expectedExceptionType != null && result.Exception == null)
                 throw new RuleAssertionException(

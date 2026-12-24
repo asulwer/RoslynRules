@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace RoslynRules.Models
@@ -93,10 +94,8 @@ namespace RoslynRules.Models
 
             var arg = (TParam)parameter;
             // For sync execution, block and unwrap the task.
-            // Use ConfigureAwait(false) to avoid deadlock in UI/ASP.NET contexts.
             // Use ExecuteAsync for true async execution.
-            var task = _delegate(arg);
-            return task.ConfigureAwait(false).GetAwaiter().GetResult();
+            return WithoutContext.Run(_delegate, arg).GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -108,8 +107,7 @@ namespace RoslynRules.Models
                 throw new ArgumentNullException(nameof(parameter), "Rule parameter cannot be null for this delegate.");
 
             var arg = (TParam)parameter;
-            var result = await _delegate(arg);
-            return result;
+            return await WithoutContext.Run(_delegate, arg).ConfigureAwait(false);
         }
     }
 
@@ -130,8 +128,7 @@ namespace RoslynRules.Models
 
             var arg = (TParam)parameter;
             // Block for sync execution path.
-            // Use ConfigureAwait(false) to avoid deadlock in UI/ASP.NET contexts.
-            _delegate(arg).ConfigureAwait(false).GetAwaiter().GetResult();
+            WithoutContext.Run(_delegate, arg).GetAwaiter().GetResult();
             return null;
         }
 
@@ -144,7 +141,7 @@ namespace RoslynRules.Models
                 throw new ArgumentNullException(nameof(parameter), "Rule parameter cannot be null for this delegate.");
 
             var arg = (TParam)parameter;
-            await _delegate(arg);
+            await WithoutContext.Run(_delegate, arg).ConfigureAwait(false);
             return null;
         }
     }
@@ -180,9 +177,34 @@ namespace RoslynRules.Models
             => _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
         public override object? Invoke(object? parameter)
-            => _invoker(parameter).ConfigureAwait(false).GetAwaiter().GetResult();
+            => WithoutContext.Run(_invoker, parameter).GetAwaiter().GetResult();
 
-        public override Task<object?> InvokeAsync(object? parameter) => _invoker(parameter);
+        public override Task<object?> InvokeAsync(object? parameter) => WithoutContext.Run(_invoker, parameter);
+    }
+
+    /// <summary>
+    /// Starts the async code of a rule without the caller's synchronization context. An await in the rule would
+    /// otherwise continue on, for example, the UI thread of a desktop app. If that thread is waiting for the
+    /// rule, both would wait forever.
+    /// </summary>
+    internal static class WithoutContext
+    {
+        public static TTask Run<TArg, TTask>(Func<TArg, TTask> start, TArg argument) where TTask : Task
+        {
+            var context = SynchronizationContext.Current;
+            if (context is null)
+                return start(argument);
+
+            SynchronizationContext.SetSynchronizationContext(null);
+            try
+            {
+                return start(argument);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
+            }
+        }
     }
 
     /// <summary>

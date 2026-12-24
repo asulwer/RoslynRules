@@ -35,7 +35,8 @@ namespace RoslynRules.Compiler
             Type[] parameterTypes,
             string[]? additionalNamespaces = null)
         {
-            var isAsync = ContainsAwaitExpression(expression);
+            var usage = AwaitUsage.Of(expression);
+            var isAsync = usage.IsAsync;
             
             // Unwrap Task/Task<T> to get the logical return type for the method signature
             var logicalReturnType = returnType;
@@ -50,7 +51,7 @@ namespace RoslynRules.Compiler
             
             var methodSignature = BuildMethodSignature(logicalReturnType, parameterNames, parameterTypes, isAsync);
             
-            // For async methods: if expression starts with 'await', don't double-await
+            // For async methods: only await the whole expression when it does not do so itself
             // For void return types (sync or async), don't add 'return'
             string returnKeyword;
             if (logicalReturnType == typeof(void))
@@ -59,7 +60,7 @@ namespace RoslynRules.Compiler
             }
             else if (isAsync)
             {
-                returnKeyword = expression.TrimStart().StartsWith("await ") ? "return " : "return await ";
+                returnKeyword = usage.HasOwnAwait ? "return " : "return await ";
             }
             else
             {
@@ -137,28 +138,6 @@ public static class ExpressionAssembly
             }
 
             return string.Join("\n", allUsings.Select(u => $"using {u};"));
-        }
-
-        /// <summary>
-        /// Checks if an expression contains an actual await expression by parsing the syntax tree.
-        /// Avoids false positives from variable names, string literals, or comments.
-        /// </summary>
-        private static bool ContainsAwaitExpression(string expression)
-        {
-            if (string.IsNullOrWhiteSpace(expression))
-                return false;
-
-            try
-            {
-                var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(expression);
-                var root = tree.GetRoot();
-                return root.DescendantNodes().Any(n => n is Microsoft.CodeAnalysis.CSharp.Syntax.AwaitExpressionSyntax);
-            }
-            catch
-            {
-                // If parsing fails, fall back to the simple but fragile check
-                return expression.Contains("await");
-            }
         }
     }
 }

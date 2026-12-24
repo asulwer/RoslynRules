@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -415,7 +416,7 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
         /// <param name="parameter">Runtime parameter value passed to the rule.</param>
-        /// <param name="cancellationToken">Checked before each rule starts.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
         /// <returns>The result of the requested rule. When the rule, a parent of it or the whole workflow is
         /// switched off, nothing runs and both Success and IsActive are false.</returns>
         /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
@@ -433,10 +434,10 @@ namespace RoslynRules.Models
             var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
             {
-                await dependency.ExecuteAsync(context, parameter);
+                await dependency.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
-            return await rule.ExecuteAsync(context, parameter);
+            return await rule.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
         }
 
         private CompiledRule FindRule(Guid ruleId, RuleParameter parameter)
@@ -498,10 +499,21 @@ namespace RoslynRules.Models
             foreach (var step in plan.Steps)
             {
                 var stepResults = new RuleResult[step.Length];
+                var errors = new ExceptionDispatchInfo?[step.Length];
                 Parallel.For(0, step.Length, i =>
                 {
-                    stepResults[i] = step[i].Execute(context, parameter);
+                    try
+                    {
+                        stepResults[i] = step[i].Execute(context, parameter);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors[i] = ExceptionDispatchInfo.Capture(ex);
+                    }
                 });
+
+                // Throw what Execute would have thrown, not an AggregateException around it.
+                Array.Find(errors, e => e is not null)?.Throw();
 
                 for (var i = 0; i < step.Length; i++)
                     results[step[i].Id] = stepResults[i];
@@ -522,7 +534,7 @@ namespace RoslynRules.Models
         /// or when consuming results via await foreach.
         /// </summary>
         /// <param name="parameters">Runtime parameter values passed to each rule.</param>
-        /// <param name="cancellationToken">Token to cancel execution mid-stream.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
         /// <returns>Enumerable of async results, one per evaluated rule.</returns>
         public async IAsyncEnumerable<RuleResult> ExecuteAsync(
             RuleParameter parameter,
@@ -536,20 +548,20 @@ namespace RoslynRules.Models
             foreach (var rule in plan.Ordered)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return await rule.ExecuteAsync(context, parameter);
+                yield return await rule.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
             }
         }
 
         /// <summary>
         /// Executes all active rules in parallel asynchronously for maximum throughput.
         /// Independent rules run concurrently; dependent rules execute after their dependencies.
-        /// Results are returned in the order the rules were added.
+        /// Results are returned in the order the rules run: dependencies first, then by priority.
         /// Supports cancellation to abort before all rules complete.
         /// Properly awaits async expressions in rules.
         /// Use this for maximum performance with async I/O-bound rules.
         /// </summary>
         /// <param name="parameters">Runtime parameter values.</param>
-        /// <param name="cancellationToken">Token to cancel the parallel execution.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of each rule. Code that is already running is not interrupted.</param>
         /// <returns>Array of results in rule order.</returns>
         public async Task<RuleResult[]> ExecuteParallelAsync(
             RuleParameter parameter,
@@ -567,13 +579,13 @@ namespace RoslynRules.Models
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var stepResults = await Task.WhenAll(step.Select(rule => rule.ExecuteAsync(context, parameter)));
+                var stepResults = await Task.WhenAll(step.Select(rule => rule.ExecuteAsync(context, parameter, cancellationToken))).ConfigureAwait(false);
                 for (var i = 0; i < step.Length; i++)
                     results[step[i].Id] = stepResults[i];
             }
 
-            // Return in the order the rules were added.
-            return Array.ConvertAll(plan.Rules, r => results[r.Id]);
+            // Return in execution order (topological + priority).
+            return Array.ConvertAll(plan.Ordered, r => results[r.Id]);
         }
 
         /// <summary>
@@ -584,7 +596,7 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="parameters">Runtime parameter values.</param>
         /// <param name="bufferSize">Number of rules to evaluate per batch.</param>
-        /// <param name="cancellationToken">Token to cancel the stream.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of each rule. Code that is already running is not interrupted.</param>
         /// <returns>IAsyncEnumerable of result arrays, one chunk per yield.</returns>
         public async IAsyncEnumerable<RuleResult[]> ExecuteBufferedAsync(
             RuleParameter parameter,
@@ -613,7 +625,7 @@ namespace RoslynRules.Models
                     .Take(bufferSize)
                     .ToArray();
 
-                yield return await Task.WhenAll(chunk.Select(rule => rule.ExecuteAsync(context, parameter)));
+                yield return await Task.WhenAll(chunk.Select(rule => rule.ExecuteAsync(context, parameter, cancellationToken))).ConfigureAwait(false);
 
                 remaining.RemoveAll(r => Array.IndexOf(chunk, r) >= 0);
             }

@@ -13,7 +13,7 @@ namespace RoslynRules.Tests.Compiler
         public void GetTypeName_GenericType_ReturnsCSharpName()
         {
             TypeNameResolver.GetTypeName(typeof(System.Collections.Generic.List<int>))
-                .Should().Be("List<int>");
+                .Should().Be("System.Collections.Generic.List<int>");
         }
 
         [Fact]
@@ -41,7 +41,7 @@ namespace RoslynRules.Tests.Compiler
         public void GetTypeName_DictionaryType_ReturnsCSharpName()
         {
             TypeNameResolver.GetTypeName(typeof(System.Collections.Generic.Dictionary<string, int>))
-                .Should().Be("Dictionary<string, int>");
+                .Should().Be("System.Collections.Generic.Dictionary<string, int>");
         }
 
         [Fact]
@@ -67,5 +67,35 @@ namespace RoslynRules.Tests.Compiler
             TypeNameResolver.GetTypeName(typeof(System.IO.FileAccess))
                 .Should().Be("System.IO.FileAccess");
         }
+
+        public class Outer<T>
+        {
+            public class Plain { public T? Value { get; set; } }
+            public class Inner<TInner> { public (T?, TInner?) Value { get; set; } }
+        }
+
+        [Theory]
+        [InlineData(typeof(int[,]), "int[,]")]
+        [InlineData(typeof(int[][,]), "int[][,]")]
+        [InlineData(typeof(int?[,][]), "int?[,][]")]
+        [InlineData(typeof(Outer<int>.Plain), "RoslynRules.Tests.Compiler.TypeNameResolverTests.Outer<int>.Plain")]
+        [InlineData(typeof(Outer<int>.Inner<string[]>), "RoslynRules.Tests.Compiler.TypeNameResolverTests.Outer<int>.Inner<string[]>")]
+        [InlineData(typeof((int, string)), "System.ValueTuple<int, string>")]
+        [InlineData(typeof(@event.@record), "RoslynRules.Tests.Compiler.@event.record")]
+        public void GetTypeName_CanBeUsedInCode(Type type, string expected)
+        {
+            TypeNameResolver.GetTypeName(type).Should().Be(expected);
+
+            // The compiler has to come to the same type, also for the parameter of a rule.
+            TestCompiler.Instance.Compile<Func<int, Type>>($"typeof({expected})", ["x"]).Invoke(0).Should().Be(type);
+            var workflow = new global::RoslynRules.Models.Workflow { Rules = { new global::RoslynRules.Models.Rule { Expression = "x == null" } } };
+            if (!type.IsValueType)
+                workflow.Invoking(w => w.Compile(new global::RoslynRules.Models.RuleParameter("x", type))).Should().NotThrow();
+        }
+    }
+
+    public class @event
+    {
+        public class @record { }
     }
 }
