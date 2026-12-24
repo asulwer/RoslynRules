@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Lets the generator see which additional files are rule definitions. -->
+  <ItemGroup>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="IsRoslynRulesDefinition" />
+  </ItemGroup>
+
+</Project>

@@ -17,8 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ExecuteParallel` throws the same errors as `Execute`, instead of an `AggregateException` around them
 - Cancelling a run stops it before the next child rule, expression or action. It only stopped between rules
 
+### Added
+
+- The source generator compiles child rules and rules with only an action from JSON files, and reports files it can't read (`RR0003`) and rules without any code (`RR0004`). It skipped them silently
+- JSON files for the source generator no longer need a `CompilerVisibleItemMetadata` line in the project. An existing one can stay
+
 ### Fixed
 
+- Rules in a partial class can use the other members of that class
+- Generated rules know the same namespaces as rules compiled at runtime
 - An expression with `await` only compiled when it started with it. `(await GetScore(x)) > 3` and `x > 0 && await Check(x)` work now
 - `ValidateSemantics` rejected actions with `await`
 - Waiting for an async method on the UI thread of a desktop app could block the app forever. After an `await`, rules and their event handlers continue on a background thread now

@@ -35,6 +35,8 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
+    <!-- NuGet imports a file with the name of the package from these folders. -->
+    <None Include="RoslynRules.SourceGenerator.props" Pack="true" PackagePath="build;buildTransitive" />
     <!-- Pack the generator assembly into the analyzer path so consumers run it at build time. -->
     <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>

@@ -17,11 +17,21 @@ namespace RoslynRules.SourceGenerator;
 /// partial class with <c>[Rule]</c> partial methods, and (3) JSON definition files listed as
 /// AdditionalFiles, then emits typed, cast-based rule thunks plus a single
 /// <c>RoslynRules.Generated.CompiledRuleProvider : ICompiledRuleProvider</c> that the app passes
-/// to <c>Workflow.BindCompiled</c> / <c>Rule.BindCompiled</c> — no runtime Roslyn, no reflection.
+/// to <c>Workflow.BindCompiled</c> — no runtime Roslyn, no reflection.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class CompiledRuleGenerator : IIncrementalGenerator
 {
+    // The same ones that rules can use when they are compiled at runtime.
+    private const string Usings = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Text;
+        using System.Threading.Tasks;
+
+        """;
+
     private const string DefinitionMetadataKey = "build_metadata.AdditionalFiles.IsRoslynRulesDefinition";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -52,6 +62,18 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         // Emit partial-method bodies (B) so the consumer's partial declarations compile.
         context.RegisterSourceOutput(partialMethods, static (spc, methods) => EmitPartialBodies(spc, methods));
 
+        context.RegisterSourceOutput(jsonRules, static (spc, files) =>
+        {
+            foreach (var file in files)
+            {
+                if (file.Error is not null)
+                {
+                    spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.UnreadableFile,
+                        Location.Create(file.Path, default, default), System.IO.Path.GetFileName(file.Path), file.Error));
+                }
+            }
+        });
+
         // Merge all rule models from every front-end and emit the single provider.
         var merged = assemblyRules
             .Combine(partialMethods)
@@ -63,8 +85,8 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                 all.AddRange(asm);
                 foreach (var m in methods)
                     all.Add(m.Model);
-                foreach (var arr in json)
-                    all.AddRange(arr);
+                foreach (var file in json)
+                    all.AddRange(file.Rules);
                 return all.ToImmutable();
             });
 
@@ -100,18 +122,12 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                 if (na.Key == "Action")
                     action = na.Value.Value as string;
 
-            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(paramName) ||
-                paramType is null || string.IsNullOrWhiteSpace(expression))
+            if (string.IsNullOrWhiteSpace(paramName) || paramType is null)
                 continue;
 
             var fqn = paramType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            var normalizedAction = string.IsNullOrWhiteSpace(action) ? null : action;
 
-            builder.Add(new RuleModel(
-                id!, paramName!, fqn, expression!, normalizedAction,
-                ContainsAwait(expression!),
-                normalizedAction is not null && ContainsAwait(normalizedAction),
-                "assembly [CompiledRule]"));
+            builder.Add(new RuleModel(id ?? "", paramName!, fqn, NullIfBlank(expression), NullIfBlank(action), "assembly [CompiledRule]"));
         }
 
         return builder.ToImmutable();
@@ -154,15 +170,12 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
 
         var param = method.Parameters[0];
         var paramFqn = param.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var normalizedAction = string.IsNullOrWhiteSpace(action) ? null : action;
-
-        var model = new RuleModel(
-            id!, param.Name, paramFqn, expression!, normalizedAction,
-            ContainsAwait(expression!),
-            normalizedAction is not null && ContainsAwait(normalizedAction),
-            "partial [Rule]");
 
         var containing = method.ContainingType;
+        var model = new RuleModel(
+            id!, param.Name, paramFqn, expression, NullIfBlank(action), "partial [Rule]",
+            containing.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), isTaskBool);
+
         var ns = containing.ContainingNamespace is { IsGlobalNamespace: false } n
             ? n.ToDisplayString()
             : null;
@@ -175,6 +188,7 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             IsContainingTypeStatic: containing.IsStatic,
             Accessibility: AccessibilityKeyword(method.DeclaredAccessibility),
             ReturnTypeFqn: ret.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            ReturnsTask: isTaskBool,
             MethodName: method.Name);
     }
 
@@ -190,6 +204,7 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             sb.AppendLine("// <auto-generated/>");
             sb.AppendLine("#nullable enable");
             sb.AppendLine("#pragma warning disable");
+            sb.AppendLine(Usings);
 
             var indent = "";
             if (group.Key.Namespace is not null)
@@ -203,20 +218,20 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             sb.AppendLine($"{indent}{staticKw}partial {group.Key.ContainingTypeKeyword} {group.Key.ContainingTypeName}");
             sb.AppendLine($"{indent}{{");
 
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var m in group)
             {
                 var r = m.Model;
-                var p = r.ParameterTypeFqn;
-                if (r.IsExpressionAsync)
+                var usage = AwaitUsage.Of(r.Expression);
+                var body = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Expression})" : $"({r.Expression})";
+                sb.AppendLine($"{indent}    {m.Accessibility} static {(usage.IsAsync ? "async " : "")}partial {m.ReturnTypeFqn} {m.MethodName}({r.ParameterTypeFqn} {r.ParameterName}) => {body};");
+
+                // The provider calls this code, which is here so that the rule can use the members of the class.
+                if (Guid.TryParse(r.Id, out var id) && seen.Add(id.ToString("D")))
                 {
-                    var body = r.Expression.TrimStart().StartsWith("await ", StringComparison.Ordinal)
-                        ? r.Expression
-                        : $"await ({r.Expression})";
-                    sb.AppendLine($"{indent}    {m.Accessibility} static async partial {m.ReturnTypeFqn} {m.MethodName}({p} {r.ParameterName}) => {body};");
-                }
-                else
-                {
-                    sb.AppendLine($"{indent}    {m.Accessibility} static partial {m.ReturnTypeFqn} {m.MethodName}({p} {r.ParameterName}) => ({r.Expression});");
+                    var call = $"{m.MethodName}(({r.ParameterTypeFqn})v!)";
+                    AppendThunks(sb, r with { Id = id.ToString("D") }, indent + "    ",
+                        expression: m.ReturnsTask ? $"(object?)await {call}" : $"(object?){call}", isExpressionAsync: m.ReturnsTask);
                 }
             }
 
@@ -238,54 +253,50 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                flag.Equals("true", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static ImmutableArray<RuleModel> ParseJsonRules(AdditionalText text, System.Threading.CancellationToken ct)
+    private static JsonRules ParseJsonRules(AdditionalText text, System.Threading.CancellationToken ct)
     {
-        var content = text.GetText(ct)?.ToString();
-        if (string.IsNullOrWhiteSpace(content))
-            return ImmutableArray<RuleModel>.Empty;
+        JsonRules Unreadable(string error) => new(text.Path, ImmutableArray<RuleModel>.Empty, error);
 
         object? root;
-        try { root = MiniJson.Parse(content!); }
-        catch { return ImmutableArray<RuleModel>.Empty; }
+        try { root = MiniJson.Parse(text.GetText(ct)?.ToString() ?? ""); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return Unreadable(ex.Message); }
 
-        if (root is not Dictionary<string, object?> obj)
-            return ImmutableArray<RuleModel>.Empty;
+        if (root is not Dictionary<string, object?> file)
+            return Unreadable("it does not contain a JSON object");
+        if (!file.TryGetValue("rules", out var rulesObj) || rulesObj is not List<object?> rules)
+            return Unreadable("it has no list called 'rules'");
 
         // Workflow-level parameter schema: { "name": "...", "type": "Ns.Type" }.
         string paramName = "p";
         string paramType = "global::System.Object";
-        if (obj.TryGetValue("parameter", out var pObj) && pObj is Dictionary<string, object?> p)
+        if (file.TryGetValue("parameter", out var pObj) && pObj is Dictionary<string, object?> p)
         {
-            if (p.TryGetValue("name", out var pn) && pn is string pns && !string.IsNullOrWhiteSpace(pns))
-                paramName = pns;
-            if (p.TryGetValue("type", out var pt) && pt is string pts && !string.IsNullOrWhiteSpace(pts))
-                paramType = Globalize(pts);
+            paramName = Text(p, "name") ?? paramName;
+            paramType = Text(p, "type") is { } type ? Globalize(type) : paramType;
         }
-
-        if (!obj.TryGetValue("rules", out var rulesObj) || rulesObj is not List<object?> rules)
-            return ImmutableArray<RuleModel>.Empty;
 
         var builder = ImmutableArray.CreateBuilder<RuleModel>();
-        foreach (var item in rules)
-        {
-            if (item is not Dictionary<string, object?> rule)
-                continue;
-            var id = rule.TryGetValue("id", out var idv) ? idv as string : null;
-            var expression = rule.TryGetValue("expression", out var ev) ? ev as string : null;
-            var action = rule.TryGetValue("action", out var av) ? av as string : null;
-            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(expression))
-                continue;
-
-            var normalizedAction = string.IsNullOrWhiteSpace(action) ? null : action;
-            builder.Add(new RuleModel(
-                id!, paramName, paramType, expression!, normalizedAction,
-                ContainsAwait(expression!),
-                normalizedAction is not null && ContainsAwait(normalizedAction),
-                $"json '{System.IO.Path.GetFileName(text.Path)}'"));
-        }
-
-        return builder.ToImmutable();
+        AddJsonRules(builder, rules, paramName, paramType, $"json '{System.IO.Path.GetFileName(text.Path)}'");
+        return new JsonRules(text.Path, builder.ToImmutable(), null);
     }
+
+    private static void AddJsonRules(ImmutableArray<RuleModel>.Builder builder, List<object?> rules, string paramName, string paramType, string origin)
+    {
+        foreach (var rule in rules.OfType<Dictionary<string, object?>>())
+        {
+            var children = rule.TryGetValue("childRules", out var c) ? c as List<object?> : null;
+            var model = new RuleModel(Text(rule, "id") ?? "", paramName, paramType, Text(rule, "expression"), Text(rule, "action"), origin);
+
+            // A rule can have no code of its own when it only groups child rules.
+            if (model.Expression is not null || model.Action is not null || children is not { Count: > 0 })
+                builder.Add(model);
+            if (children is not null)
+                AddJsonRules(builder, children, paramName, paramType, origin);
+        }
+    }
+
+    private static string? Text(Dictionary<string, object?> obj, string name) =>
+        obj.TryGetValue(name, out var value) ? NullIfBlank(value as string) : null;
 
     // ==================== Provider emission ====================
 
@@ -309,6 +320,11 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                 spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateRuleId, Location.None, norm, r.Origin));
                 continue;
             }
+            if (r.Expression is null && r.Action is null)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.NothingToCompile, Location.None, norm, r.Origin));
+                continue;
+            }
             emitted.Add(r with { Id = norm });
         }
 
@@ -319,12 +335,17 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         sb.AppendLine("// <auto-generated/>");
         sb.AppendLine("#nullable enable");
         sb.AppendLine("#pragma warning disable");
+        sb.AppendLine(Usings);
         sb.AppendLine("namespace RoslynRules.Generated");
         sb.AppendLine("{");
         sb.AppendLine("    internal static class CompiledRuleThunks");
         sb.AppendLine("    {");
-        foreach (var r in emitted)
-            AppendThunks(sb, r);
+        foreach (var r in emitted.Where(r => r.CodeClass is null))
+        {
+            var usage = AwaitUsage.Of(r.Expression);
+            var value = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Expression})" : r.Expression;
+            AppendThunks(sb, r, "        ", $"(object?)(bool)({value})", usage.IsAsync);
+        }
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine("    /// <summary>Build-time-generated compiled rules. Pass to Workflow.BindCompiled or Workflow.Compile.</summary>");
@@ -347,52 +368,50 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         spc.AddSource("RoslynRules.Generated.CompiledRuleProvider.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
     }
 
-    private static void AppendThunks(StringBuilder sb, RuleModel r)
+    /// <summary>
+    /// Writes the methods the provider refers to. They take and return objects, so calling them needs no reflection.
+    /// </summary>
+    private static void AppendThunks(StringBuilder sb, RuleModel r, string indent, string expression, bool isExpressionAsync)
     {
         var key = Key(r.Id);
-        var p = r.ParameterTypeFqn;
+        var parameter = $"var {r.ParameterName} = ({r.ParameterTypeFqn})v!;";
+        var visibility = r.CodeClass is null ? "public" : "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)] internal";
 
-        var exprCore = r.IsExpressionAsync
-            ? (r.Expression.TrimStart().StartsWith("await ", StringComparison.Ordinal)
-                ? $"(bool)({r.Expression})"
-                : $"(bool)(await ({r.Expression}))")
-            : $"(bool)({r.Expression})";
-
-        if (r.IsExpressionAsync)
-            sb.AppendLine($"        public static async global::System.Threading.Tasks.Task<object?> Expr_{key}(object? v) {{ var {r.ParameterName} = ({p})v!; return (object?)({exprCore}); }}");
-        else
-            sb.AppendLine($"        public static object? Expr_{key}(object? v) {{ var {r.ParameterName} = ({p})v!; return (object?)({exprCore}); }}");
+        if (r.Expression is not null)
+        {
+            sb.AppendLine($"{indent}{visibility} static {(isExpressionAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Expr_{key}(object? v)");
+            sb.AppendLine($"{indent}{{ {parameter} return {expression}; }}");
+        }
 
         if (r.Action is not null)
         {
-            var actStmt = r.IsActionAsync
-                ? (r.Action.TrimStart().StartsWith("await ", StringComparison.Ordinal) ? $"{r.Action};" : $"await ({r.Action});")
-                : $"{r.Action};";
-            if (r.IsActionAsync)
-                sb.AppendLine($"        public static async global::System.Threading.Tasks.Task<object?> Act_{key}(object? v) {{ var {r.ParameterName} = ({p})v!; {actStmt} return (object?)null; }}");
-            else
-                sb.AppendLine($"        public static object? Act_{key}(object? v) {{ var {r.ParameterName} = ({p})v!; {actStmt} return (object?)null; }}");
+            var usage = AwaitUsage.Of(r.Action);
+            var statement = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Action});" : $"{r.Action};";
+            sb.AppendLine($"{indent}{visibility} static {(usage.IsAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Act_{key}(object? v)");
+            sb.AppendLine($"{indent}{{ {parameter} {statement} return (object?)null; }}");
         }
     }
 
     private static void AppendProviderCase(StringBuilder sb, RuleModel r)
     {
         var key = Key(r.Id);
+        var code = r.CodeClass ?? "CompiledRuleThunks";
         sb.AppendLine($"                case \"{r.Id}\":");
         sb.AppendLine("                    binding = new global::RoslynRules.Aot.CompiledRuleBinding");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        Parameter = new global::RoslynRules.Models.RuleParameter(\"{r.ParameterName}\", typeof({r.ParameterTypeFqn})),");
-        sb.AppendLine(r.IsExpressionAsync
-            ? $"                        ExpressionAsync = CompiledRuleThunks.Expr_{key},"
-            : $"                        Expression = CompiledRuleThunks.Expr_{key},");
+
+        // The texts let the workflow notice that a rule was edited after the build.
+        if (r.Expression is not null)
+        {
+            sb.AppendLine($"                        {(r.ReturnsTask ?? AwaitUsage.Of(r.Expression).IsAsync ? "ExpressionAsync" : "Expression")} = {code}.Expr_{key},");
+            sb.AppendLine($"                        ExpressionText = {Literal(r.Expression)},");
+        }
         if (r.Action is not null)
-            sb.AppendLine(r.IsActionAsync
-                ? $"                        ActionAsync = CompiledRuleThunks.Act_{key},"
-                : $"                        Action = CompiledRuleThunks.Act_{key},");
-        // Lets the workflow notice that a rule was edited after the build.
-        sb.AppendLine($"                        ExpressionText = {Literal(r.Expression)},");
-        if (r.Action is not null)
+        {
+            sb.AppendLine($"                        {(AwaitUsage.Of(r.Action).IsAsync ? "ActionAsync" : "Action")} = {code}.Act_{key},");
             sb.AppendLine($"                        ActionText = {Literal(r.Action)},");
+        }
         sb.AppendLine("                    };");
         sb.AppendLine("                    return true;");
     }
@@ -417,16 +436,23 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         _ => "private"
     };
 
-    private static bool ContainsAwait(string code)
+    private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+}
+
+/// <summary>
+/// Whether code uses await. The same as in the runtime compiler, so that rules behave alike in both.
+/// </summary>
+internal readonly record struct AwaitUsage(bool IsAsync, bool HasOwnAwait)
+{
+    public static AwaitUsage Of(string? code)
     {
-        try
-        {
-            var tree = CSharpSyntaxTree.ParseText(code);
-            return tree.GetRoot().DescendantNodes().OfType<AwaitExpressionSyntax>().Any();
-        }
-        catch
-        {
-            return code.Contains("await");
-        }
+        if (code is null || !code.Contains("await"))
+            return default;
+
+        var awaits = CSharpSyntaxTree.ParseText(code).GetRoot().DescendantNodes().OfType<AwaitExpressionSyntax>().ToList();
+
+        // An await inside a lambda belongs to that lambda. The code around it returns a task then.
+        return new AwaitUsage(awaits.Count > 0,
+            awaits.Exists(a => !a.Ancestors().Any(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)));
     }
 }
