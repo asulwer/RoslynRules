@@ -60,6 +60,8 @@ Child rules saved this way also belong to the workflow, so `Include(w => w.Rules
 dotnet ef migrations add AddRulePosition
 ```
 
+Apply it to the database before the app loads rules. Without the column, every query for rules fails, for example with `column r.Position does not exist` on PostgreSQL.
+
 Existing rows get `0`. Rules with the same position keep the order in which the database returns them, so nothing changes until you store positions. Saving a workflow with `AddOrUpdateWorkflowAsync` stores them.
 
 New `RuleEntity` objects have priority `0`, like new rules. It was `50`.
