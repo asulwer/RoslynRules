@@ -21,3 +21,10 @@ updates:
       # to this package has to be updated by hand. Security updates are not affected.
       - dependency-name: "Microsoft.CodeAnalysis.CSharp"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # These packages follow the .NET version. The projects target .NET 10, so they stay on 10.x: newer major
+      # versions would put libraries of the next .NET into every app, or do not support .NET 10 at all.
+      # Remove these two entries when the projects move to a newer .NET.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
