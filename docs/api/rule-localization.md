@@ -85,8 +85,8 @@ var french = rule.GetLocalizedDescription("fr-FR"); // Specific culture
 
 ```csharp
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 Console.WriteLine(result.RuleDescription); // "Vérification adulte" (if fr-FR)
 ```
 
@@ -127,7 +127,7 @@ foreach (var rule in workflow.Rules)
     rule.DescriptionProvider = provider;
 }
 
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 ```
 
 ---

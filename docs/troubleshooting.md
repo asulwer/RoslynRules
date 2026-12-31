@@ -106,8 +106,8 @@ Expression = "customer?.Age >= 18 ?? false"
 **Debug:**
 ```csharp
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 Console.WriteLine(result.Exception);       // set when the expression threw
 Console.WriteLine(result.SkippedByRuleId); // set when a rule it depends on failed
 Console.WriteLine(result.FirstFailure);    // the child rule that failed, if any

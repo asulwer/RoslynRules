@@ -39,7 +39,7 @@ Creates a parameter for **compilation only** — no value needed.
 
 ```csharp
 var compileParam = RuleParameter.ForCompile("customer", typeof(Customer));
-workflow.Compile(new[] { compileParam });
+workflow.Compile(compileParam);
 ```
 
 ### `ForExecute(string name, Type type, object value)`
@@ -49,7 +49,7 @@ Creates a parameter for **execution** — requires a real value.
 ```csharp
 var customer = new Customer { Name = "Alice", Age = 25 };
 var executeParam = RuleParameter.ForExecute("customer", typeof(Customer), customer);
-var results = workflow.Execute(new[] { executeParam });
+var results = workflow.Execute(executeParam);
 ```
 
 ---

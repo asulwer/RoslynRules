@@ -135,9 +135,9 @@ var workflow = new Workflow
 };
 
 workflow.Validate();
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
-var results = workflow.Execute(parameters).ToList();
+var results = workflow.Execute(parameter).ToList();
 // results[0] = Calculate tax (dependency)
 // results[1] = Calculate total (dependent)
 ```
@@ -191,10 +191,10 @@ var workflow = new Workflow
 };
 
 workflow.Validate();
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Execute: Validate → Enrich → Evaluate → Decide
-var results = workflow.Execute(parameters).ToList();
+var results = workflow.Execute(parameter).ToList();
 ```
 
 ## Accessing Dependency Results
@@ -279,13 +279,13 @@ var workflow = new Workflow
 };
 
 workflow.Validate();
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Execution:
 // Phase 1 (parallel): ruleA, ruleC
 // Phase 2 (parallel): ruleB (after A completes), ruleC already done
 // Phase 3 (parallel): ruleD (after B completes)
-var results = await workflow.ExecuteParallelAsync(parameters);
+var results = await workflow.ExecuteParallelAsync(parameter);
 ```
 
 **Performance tip:** Design your rules to maximize independent rules for better parallelization.
@@ -414,14 +414,15 @@ var premiumOffer = new Rule
 
 ### Pattern 4: Error Handling Chain
 
-Propagate errors through the dependency chain.
+Propagate errors through the dependency chain. The expression and the action are compiled separately, so an
+action cannot use a variable that the expression declares.
 
 ```csharp
 var parseInput = new Rule
 {
     Description = "Parse input",
-    Expression = "int.TryParse(customer.AgeInput, out var age)",
-    Action = "customer.ParsedAge = age",
+    Expression = "int.TryParse(customer.AgeInput, out _)",
+    Action = "customer.ParsedAge = int.Parse(customer.AgeInput)",
     IsActive = true
 };
 
@@ -462,7 +463,7 @@ var processAdult = new Rule
 
 **Cause:** The downstream rule ran before the upstream rule mutated the shared parameter object, or the upstream `Action` never set the property.
 
-**Fix:** Ensure `DependsOnRuleId` is set correctly so the dependency runs first, and confirm the upstream rule's `Action` assigns the property the downstream rule reads. Remember: compiled expressions/actions can only reference the declared parameters — there is no `context` available inside expression strings.
+**Fix:** Ensure `DependsOnRuleId` is set correctly so the dependency runs first, and confirm the upstream rule's `Action` assigns the property the downstream rule reads. Remember: compiled expressions/actions can only reference the parameter — there is no `context` available inside expression strings.
 
 ### Priority not respected
 

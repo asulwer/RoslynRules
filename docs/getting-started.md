@@ -11,7 +11,7 @@ nav_order: 2
 ## Installation
 
 ```bash
-dotnet add package RoslynRules --version 1.0.0
+dotnet add package RoslynRules
 ```
 
 Or reference the project directly:
@@ -79,32 +79,6 @@ var customer = new Customer { Name = "Alice", Age = 25 };
 var executeParam = RuleParameter.ForExecute("customer", typeof(Customer), customer);
 ```
 
-### Wrapping Multiple Values
-
-A rule takes **exactly one** parameter. When a rule needs several values, wrap them in a
-small struct or class and pass one `RuleParameter` of that type; the expression references
-the wrapper's members. Wrap the rule in a workflow and let the workflow compile it.
-
-```csharp
-// One type holds the former separate values
-public record Order(decimal Price, int Quantity);
-
-var workflow = new Workflow
-{
-    Rules = new List<Rule>
-    {
-        new Rule
-        {
-            Description = "Price validation",
-            Expression = "order.Price > 0 && order.Quantity > 0"
-        }
-    }
-};
-
-// A single parameter: the Order wrapper
-workflow.Compile(RuleParameter.ForCompile("order", typeof(Order)));
-```
-
 ### 5. Validate, Compile, Execute
 
 ```csharp
@@ -124,6 +98,54 @@ foreach (var result in results)
 ```
 
 **Key point:** Compile with `ForCompile()` (types only). Execute with `ForExecute()` (real values). Separate compilation from execution.
+
+## Using Several Values
+
+A rule takes **exactly one** parameter. To use several values, make each one a property of a
+class and read them in the expression through the parameter. This uses the `Customer` class from above:
+
+```csharp
+// One property for each value the rules need
+public class OrderInput
+{
+    public Customer Customer { get; set; } = new();
+    public decimal Total { get; set; }
+    public string Country { get; set; } = "";
+}
+```
+
+```csharp
+var workflow = new Workflow
+{
+    Rules =
+    {
+        new Rule
+        {
+            Description = "Adult with a large order",
+            Expression = "input.Customer.Age >= 18 && input.Total > 100"
+        },
+        new Rule
+        {
+            Description = "Free shipping",
+            Expression = "input.Country == \"US\" && input.Total >= 50"
+        }
+    }
+};
+
+// Fill in all the values and pass them as one parameter
+var parameter = new RuleParameter("input", typeof(OrderInput), new OrderInput
+{
+    Customer = new Customer { Name = "Alice", Age = 25 },
+    Total = 250m,
+    Country = "US"
+});
+
+foreach (var result in workflow.Execute(parameter))
+    Console.WriteLine($"{result.RuleDescription}: {result.Success}");
+```
+
+The name `input` is your choice; it only has to match the first argument of `RuleParameter`. A rule
+doesn't have to use every property, and adding a property later doesn't affect existing rules.
 
 ## Next Steps
 

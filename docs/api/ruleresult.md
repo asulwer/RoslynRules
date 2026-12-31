@@ -45,8 +45,8 @@ public readonly record struct RuleResult
 
 ```csharp
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 if (!result.Success)
     Console.WriteLine($"Failed: {result.RuleDescription}");
 ```

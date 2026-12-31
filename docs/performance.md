@@ -80,4 +80,4 @@ var rule = new Rule { Expression = "input.Age >= 18 && input.IsActive" };
 ## See Also
 
 - [Performance Tuning](performance-tuning.md) — Detailed tuning guide
-- [Benchmarks](https://github.com/asulwer/RoslynRules/tree/main/RoslynRules.Benchmarks) — BenchmarkDotNet project
+- [Benchmarks](https://github.com/asulwer/RoslynRules/tree/master/RoslynRules.Benchmarks) — BenchmarkDotNet project
