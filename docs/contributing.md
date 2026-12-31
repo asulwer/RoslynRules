@@ -65,10 +65,13 @@ dotnet run --project RoslynRules.Benchmarks --configuration Release
 |-----------|----------|
 | `RoslynRules/` | Core library |
 | `RoslynRules.Json/` | JSON serialization |
+| `RoslynRules.Xml/` | XML serialization |
+| `RoslynRules.EntityFrameworkCore/` | Storing rules with Entity Framework Core |
+| `RoslynRules.SourceGenerator/` | Compiles rules at build time, for Native AOT |
+| `RoslynRules.Aot.Sample/` | Small app that shows and checks Native AOT |
 | `RoslynRules.Tests/` | Unit and integration tests |
 | `RoslynRules.Benchmarks/` | BenchmarkDotNet suite |
-| `RoslynRules.Demo/` | Demo application |
-| `RoslynRules.Demo.Tests/` | Demo integration tests |
+| `Demo/` | Demo application |
 | `docs/` | GitHub Pages documentation |
 | `scripts/` | Local automation scripts (gitignored) |
 

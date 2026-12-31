@@ -32,19 +32,25 @@ High-performance .NET rules engine with Roslyn compilation, typed delegates, and
   </tbody>
 </table>
 
-## Extension Packages
+## Packages
 
-### RoslynRules.EntityFrameworkCore
+| Package | What it is for | You need it when |
+|---------|----------------|------------------|
+| `RoslynRules` | Creates, compiles and runs rules and workflows | Always |
+| [`RoslynRules.Json`](api/json-serialization.md) | Saves and loads workflows as JSON | Your rules are in JSON files |
+| [`RoslynRules.Xml`](https://github.com/asulwer/RoslynRules/blob/master/RoslynRules.Xml/README.md) | Saves and loads workflows as XML | Your rules are in XML files |
+| [`RoslynRules.EntityFrameworkCore`](examples/ef-serialization.md) | Stores workflows in a database with Entity Framework Core | Your rules are in a database |
+| [`RoslynRules.SourceGenerator`](aot.md) | Compiles rules when you build your app | You publish with Native AOT, where rules can't be compiled at runtime |
 
-Install: `dotnet add package RoslynRules.EntityFrameworkCore`
+Install a package with `dotnet add package`, for example:
 
-Provides EF Core entity models (`RuleEntity`, `WorkflowEntity`) with lazy loading support. Convert to sealed domain models for execution via `ToDomainModel()`. See the [EF Core example](examples/ef-serialization.md).
+```bash
+dotnet add package RoslynRules.Json
+```
 
-### RoslynRules.Json
-
-Install: `dotnet add package RoslynRules.Json`
-
-JSON serialization for workflows and rules. See [JSON Serialization](api/json-serialization.md).
+`RoslynRules.Json`, `RoslynRules.Xml` and `RoslynRules.EntityFrameworkCore` bring `RoslynRules` with them. Add
+`RoslynRules.SourceGenerator` next to it, as shown in the [Native AOT guide](aot.md#setup). All packages of a release have
+the same version number; use the same one for all.
 
 ## EF Core Integration Note
 
