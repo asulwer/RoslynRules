@@ -48,6 +48,19 @@ var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), c
 | No built-in predicates | **25+ static factory methods** (`IsNotNull`, `GreaterThan`, etc.) |
 | No caching | **Per-rule memoization** with TTL |
 
+## Packages
+
+| Package | What it is for | You need it when |
+|---------|----------------|------------------|
+| `RoslynRules` | Creates, compiles and runs rules and workflows | Always |
+| [`RoslynRules.Json`](https://github.com/asulwer/RoslynRules/blob/master/RoslynRules.Json/README.md) | Saves and loads workflows as JSON | Your rules are in JSON files |
+| [`RoslynRules.Xml`](https://github.com/asulwer/RoslynRules/blob/master/RoslynRules.Xml/README.md) | Saves and loads workflows as XML | Your rules are in XML files |
+| [`RoslynRules.EntityFrameworkCore`](https://github.com/asulwer/RoslynRules/blob/master/RoslynRules.EntityFrameworkCore/README.md) | Stores workflows in a database with Entity Framework Core | Your rules are in a database |
+| [`RoslynRules.SourceGenerator`](https://github.com/asulwer/RoslynRules/blob/master/docs/aot.md) | Compiles rules when you build your app | You publish with Native AOT, where rules can't be compiled at runtime |
+
+The other packages bring `RoslynRules` with them, except the source generator, which you add next to it. All packages of a
+release have the same version number; use the same one for all.
+
 ## Quick start
 
 > **Rules only run inside a workflow.** Add your `Rule` objects to a `Workflow` and run that. It
