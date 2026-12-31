@@ -73,7 +73,6 @@ dotnet run --project RoslynRules.Benchmarks --configuration Release
 | `RoslynRules.Benchmarks/` | BenchmarkDotNet suite |
 | `Demo/` | Demo application |
 | `docs/` | GitHub Pages documentation |
-| `scripts/` | Local automation scripts (gitignored) |
 
 ---
 
