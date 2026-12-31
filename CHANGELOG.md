@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.31] - 2026-12-31
+
 ### Added
 
 - **Workflows accept several parameters.** Every method that takes a `RuleParameter` also takes a list, for example `workflow.Execute([customer, total])` for the rule `customer.Age >= 18 && total > 100`. Parameters are found by name, in any order, and there is no limit of 16. Passing one parameter works as before
