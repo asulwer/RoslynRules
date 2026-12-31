@@ -3,7 +3,7 @@ name: Build and Publish NuGet Packages
 on:
   push:
     tags:
-      - '20[0-9][0-9].*' # for example 2027.1.5 or 2027.1.5-1
+      - '1.0.[0-9]+.[0-9]+' # the version to publish, for example 1.0.270105.1430
 
 permissions:
   contents: write      # For creating GitHub releases
@@ -22,12 +22,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # One version for the whole release (see Directory.Build.props). NuGet drops leading zeros.
+      # The tag is the version of all packages (see Directory.Build.props), so a release and its packages
+      # always have the same name.
       - name: Set the version
         run: |
-          VERSION="1.0.$(date -u +%y%m%d).$((10#$(date -u +%H%M)))"
-          echo "ReleaseVersion=$VERSION" >> "$GITHUB_ENV"
-          echo "Releasing version $VERSION"
+          ./.github/check-release-tag.sh "$GITHUB_REF_NAME" CHANGELOG.md
+          echo "ReleaseVersion=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
       - name: Restore dependencies
         run: dotnet restore

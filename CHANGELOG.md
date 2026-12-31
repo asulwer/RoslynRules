@@ -5,6 +5,9 @@ All notable changes to RoslynRules will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+A release has the name of its version on NuGet: `1.0.<date>.<time>`, in UTC. Releases up to 2026.12.31-1 were named
+after their date, so their version was different.
+
 ## [Unreleased]
 
 ## [2026.12.31-1] - 2026-12-31
