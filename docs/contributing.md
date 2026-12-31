@@ -153,6 +153,21 @@ When adding or changing features:
 
 ---
 
+## Releasing
+
+The tag, the GitHub release, the heading in the changelog and the version on NuGet are all the same: `1.0.<date>.<time>`,
+in UTC.
+
+1. Take the current time as the version: `echo "1.0.$(date -u +%y%m%d).$((10#$(date -u +%H%M)))"`. The time has no
+   leading zeros, because NuGet drops them.
+2. In `CHANGELOG.md`, add a heading such as `## [1.0.270105.1430] - 2027-01-05` below `## [Unreleased]`, and merge that.
+3. Tag the merge commit with the version and push the tag. The release workflow publishes all packages with it.
+
+The workflow stops before it publishes anything if the tag is not a valid version, is in the future, or has no heading in
+the changelog.
+
+---
+
 ## Reporting Issues
 
 When reporting bugs, include:
