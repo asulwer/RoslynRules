@@ -17,11 +17,9 @@ namespace RoslynRules.Testing
         private readonly string _name;
         private readonly Workflow? _workflow;
         private readonly Rule? _rule;
-        private RuleParameter? _parameter;
+        private readonly List<RuleParameter> _parameters = new();
         private readonly List<string> _namespaces = new();
         private readonly List<Func<RuleResult, RuleResult>> _assertions = new();
-        private Type? _parameterType;
-        private object? _parameterValue;
         private bool _expectSuccess = true;
         private bool _expectFailure;
         private bool _expectInactive;
@@ -51,13 +49,13 @@ namespace RoslynRules.Testing
         }
 
         /// <summary>
-        /// Sets the single input parameter for the test.
+        /// Sets an input parameter for the test. Call it once for each parameter; the same name again replaces
+        /// the earlier value.
         /// </summary>
         public RuleTest WithInput<T>(string name, T value)
         {
-            _parameterType = typeof(T);
-            _parameterValue = value;
-            _parameter = new RuleParameter(name, typeof(T), value);
+            _parameters.RemoveAll(p => p.Name == name);
+            _parameters.Add(new RuleParameter(name, typeof(T), value));
             return this;
         }
 
@@ -205,38 +203,42 @@ namespace RoslynRules.Testing
         /// <summary>
         /// Compiles only the tested rule and its child rules, and leaves the workflow it may be in alone.
         /// </summary>
-        private static CompiledRule Prepare(Rule rule, RuleParameter parameter, string[] namespaces)
+        private static CompiledRule Prepare(Rule rule, RuleInput input, string[] namespaces)
         {
             AotCompatibility.ThrowIfAot(nameof(RuleTest));
-            var plan = WorkflowPlan.CreateDetached(new[] { rule }, 0, new CompileSettings(parameter, namespaces), null, () => new ExpressionCompiler());
+            var plan = WorkflowPlan.CreateDetached(new[] { rule }, 0, new CompileSettings(input.ToSchema(), namespaces), null, () => new ExpressionCompiler());
             plan.TryGetRule(rule.Id, out var compiled);
             return compiled;
         }
+
+        private RuleInput GetInput() => _parameters.Count > 0
+            ? RuleInput.From(_parameters)
+            : throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
 
         private RuleResult RunRule()
         {
             if (_rule == null) throw new InvalidOperationException();
 
-            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
+            var input = GetInput();
             var namespaces = _namespaces.ToArray();
 
             _rule.Validate();
 
-            var rule = Prepare(_rule, parameter, namespaces);
-            return ApplyAssertions(rule.IsActive ? rule.Execute(new RuleContext(), parameter) : rule.SkipInactive());
+            var rule = Prepare(_rule, input, namespaces);
+            return ApplyAssertions(rule.IsActive ? rule.Execute(new RuleContext(), input) : rule.SkipInactive());
         }
 
         private RuleResult RunWorkflow()
         {
             if (_workflow == null) throw new InvalidOperationException();
 
-            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
+            var input = GetInput();
             var namespaces = _namespaces.ToArray();
 
             _workflow.Validate();
-            _workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
+            _workflow.Compile(input.ToArray(), namespaces.Length > 0 ? namespaces : null);
 
-            var results = _workflow.Execute(parameter).ToList();
+            var results = _workflow.Execute(input.ToArray()).ToList();
             var result = results.Count == 1
                 ? results[0]
                 : new RuleResult(
@@ -253,27 +255,27 @@ namespace RoslynRules.Testing
         {
             if (_rule == null) throw new InvalidOperationException();
 
-            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
+            var input = GetInput();
             var namespaces = _namespaces.ToArray();
 
             _rule.Validate();
 
-            var rule = Prepare(_rule, parameter, namespaces);
-            return ApplyAssertions(rule.IsActive ? await rule.ExecuteAsync(new RuleContext(), parameter).ConfigureAwait(false) : rule.SkipInactive());
+            var rule = Prepare(_rule, input, namespaces);
+            return ApplyAssertions(rule.IsActive ? await rule.ExecuteAsync(new RuleContext(), input).ConfigureAwait(false) : rule.SkipInactive());
         }
 
         private async Task<RuleResult> RunWorkflowAsync()
         {
             if (_workflow == null) throw new InvalidOperationException();
 
-            var parameter = _parameter ?? throw new InvalidOperationException($"Test '{_name}': no input parameter set. Call WithInput(...) first.");
+            var input = GetInput();
             var namespaces = _namespaces.ToArray();
 
             _workflow.Validate();
-            _workflow.Compile(parameter, namespaces.Length > 0 ? namespaces : null);
+            _workflow.Compile(input.ToArray(), namespaces.Length > 0 ? namespaces : null);
 
             var results = new List<RuleResult>();
-            await foreach (var r in _workflow.ExecuteAsync(parameter).ConfigureAwait(false))
+            await foreach (var r in _workflow.ExecuteAsync(input.ToArray()).ConfigureAwait(false))
             {
                 results.Add(r);
             }

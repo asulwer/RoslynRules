@@ -104,8 +104,11 @@ namespace RoslynRules.Execution
         public CompiledDelegate? Expression { get; private set; }
         public CompiledDelegate? Action { get; private set; }
 
-        /// <summary>The parameter the delegates expect. Null when there is nothing to check.</summary>
-        public RuleParameter? Parameter { get; private set; }
+        /// <summary>The parameters the delegates expect. Null when there is nothing to check.</summary>
+        public RuleParameter[]? Parameters { get; private set; }
+
+        /// <summary>Whether the delegates expect an array with all values, instead of one value.</summary>
+        public bool TakesList { get; private set; }
 
         /// <summary>Whether the code is ready. Rules that are switched off are not prepared.</summary>
         public bool IsPrepared { get; set; }
@@ -124,13 +127,14 @@ namespace RoslynRules.Execution
             (string.Equals(ActionText, action ?? string.Empty, StringComparison.Ordinal) ||
              string.IsNullOrWhiteSpace(ActionText) && string.IsNullOrWhiteSpace(action));
 
-        public void UseCode(CompiledRule other) => UseCode(other.Expression, other.Action, other.Parameter);
+        public void UseCode(CompiledRule other) => UseCode(other.Expression, other.Action, other.Parameters, other.TakesList);
 
-        public void UseCode(CompiledDelegate? expression, CompiledDelegate? action, RuleParameter? parameter)
+        public void UseCode(CompiledDelegate? expression, CompiledDelegate? action, RuleParameter[]? parameters, bool takesList)
         {
             Expression = expression;
             Action = action;
-            Parameter = parameter;
+            Parameters = parameters;
+            TakesList = takesList;
         }
 
         public void UseCode(CompiledRuleBinding binding) => UseCode(
@@ -138,7 +142,8 @@ namespace RoslynRules.Execution
                 : binding.Expression is not null ? new CompiledInvoker(binding.Expression) : null,
             binding.ActionAsync is not null ? new CompiledAsyncInvoker(binding.ActionAsync)
                 : binding.Action is not null ? new CompiledInvoker(binding.Action) : null,
-            binding.Parameter);
+            binding.Parameters?.ToArray() ?? (binding.Parameter is null ? null : new[] { binding.Parameter }),
+            takesList: binding.Parameters is not null);
 
         public bool Contains(CompiledRule other)
         {

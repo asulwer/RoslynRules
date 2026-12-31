@@ -78,7 +78,7 @@ namespace RoslynRules.Tests.Compiler
         [Fact]
         public void CompiledDelegateFactory_Wrap_MultiParameter_ThrowsNotSupported()
         {
-            // Rules now take exactly one parameter; wrapping a multi-parameter
+            // Several values are passed in one array; wrapping a multi-parameter
             // delegate is no longer supported and must throw.
             Func<object, object, bool> func = (a, b) => true;
             Assert.Throws<NotSupportedException>(() => CompiledDelegateFactory.Wrap(func));

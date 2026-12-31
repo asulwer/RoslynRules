@@ -67,7 +67,8 @@ workflow.Compile(
 
 - Throws `RuleCompilationException`, with the rule's id and description, if an active rule does not compile. Rules that are switched off are not compiled.
 - The settings are kept for rules you edit later, until the next call.
-- All runs use the same parameter name and type. Without `Compile`, the first run decides them; call `Compile` to change them.
+- All runs use the same parameter names and types. Without `Compile`, the first run decides them; call `Compile` to change them.
+- For several parameters, pass a list to `Compile` and to the methods below. See [Several Parameters](ruleparameter.md#several-parameters).
 - A shared `ExpressionCompiler` belongs to you; the workflow never clears it. It only recognizes a rule again if you also pass the same `AssemblyReferenceProvider` instance.
 
 ### `BindCompiled(ICompiledRuleProvider)`

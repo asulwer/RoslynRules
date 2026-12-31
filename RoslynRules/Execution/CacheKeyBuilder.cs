@@ -39,12 +39,22 @@ namespace RoslynRules.Execution
         /// <summary>
         /// Returns the key for a value, or null when the result must not be cached.
         /// </summary>
-        public static string? Build(RuleParameter parameter)
+        public static string? Build(RuleInput input)
         {
             try
             {
                 var builder = new CacheKeyBuilder();
-                return builder.TryAppend(parameter.Value, null, 0) ? builder.ToKey() : null;
+                if (input.Count == 1)
+                    return builder.TryAppend(input.First.Value, null, 0) ? builder.ToKey() : null;
+
+                // The order of a list makes no difference to a rule.
+                foreach (var parameter in input.ToArray().OrderBy(p => p.Name, StringComparer.Ordinal))
+                {
+                    builder._key.Append(parameter.Name).Append('=');
+                    if (!builder.TryAppend(parameter.Value, null, 0))
+                        return null;
+                }
+                return builder.ToKey();
             }
             catch (Exception)
             {

@@ -93,7 +93,7 @@ rule.ClearCache();  // The next run evaluates the rule again
 Performs **semantic validation** by attempting a dry-run compilation. Catches errors that syntax-only validation misses: undefined variables, missing types, incorrect method signatures.
 
 ```csharp
-rule.ValidateSemantics(compiler, parameter);
+rule.ValidateSemantics(compiler, parameter); // or a list of parameters
 ```
 
 ---

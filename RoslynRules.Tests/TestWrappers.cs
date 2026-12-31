@@ -2,7 +2,6 @@ namespace RoslynRules.Tests
 {
     /// <summary>
     /// Wrapper model that bundles two integer values into a single rule parameter.
-    /// Replaces former multi-parameter rule usages now that a rule takes exactly one parameter.
     /// </summary>
     public class IntPair
     {
@@ -12,7 +11,6 @@ namespace RoslynRules.Tests
 
     /// <summary>
     /// Wrapper model that bundles a name and an age into a single rule parameter.
-    /// Replaces former multi-parameter rule usages now that a rule takes exactly one parameter.
     /// </summary>
     public class NameAge
     {

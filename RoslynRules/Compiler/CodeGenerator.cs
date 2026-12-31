@@ -27,13 +27,16 @@ namespace RoslynRules.Compiler
         /// Generates a complete C# source file containing a static Evaluate method.
         /// Automatically detects async expressions (containing 'await') and generates
         /// async method signatures when needed.
+        /// With <paramref name="fromList"/>, Evaluate takes one array with all values instead of one parameter
+        /// per value, so that there is no limit to their number.
         /// </summary>
         public static string Generate(
             string expression,
             Type returnType,
             string[] parameterNames,
             Type[] parameterTypes,
-            string[]? additionalNamespaces = null)
+            string[]? additionalNamespaces = null,
+            bool fromList = false)
         {
             var usage = AwaitUsage.Of(expression);
             var isAsync = usage.IsAsync;
@@ -49,7 +52,17 @@ namespace RoslynRules.Compiler
                 logicalReturnType = returnType.GetGenericArguments()[0];
             }
             
-            var methodSignature = BuildMethodSignature(logicalReturnType, parameterNames, parameterTypes, isAsync);
+            var resultType = BuildResultType(logicalReturnType, isAsync);
+            var declarations = string.Join(", ", parameterNames.Select((name, i) => $"{TypeNameResolver.GetTypeName(parameterTypes[i])} {name}"));
+            var methodSignature = $"public static {(isAsync ? "async " : "")}{resultType} Evaluate({declarations})";
+            var entry = "";
+            if (fromList)
+            {
+                // The code of the rule stays in a method of its own, so that it sees the same names as always.
+                var values = string.Join(", ", parameterTypes.Select((type, i) => $"({TypeNameResolver.GetTypeName(type)})__values[{i}]"));
+                methodSignature = $"private static {(isAsync ? "async " : "")}{resultType} __Evaluate({declarations})";
+                entry = $"\n    public static {resultType} Evaluate(object[] __values) => __Evaluate({values});\n";
+            }
             
             // For void return types (sync or async), don't add 'return'
             var statement = logicalReturnType == typeof(void) ? expression : $"return {expression}";
@@ -84,47 +97,25 @@ public static class ExpressionAssembly
     {{
         {statement};
     }}
-{helpers}}}
+{helpers}{entry}}}
 ";
             return code;
         }
 
         /// <summary>
-        /// Builds the method signature line, e.g.:
-        /// "public static bool Evaluate(Customer customer)"
-        /// or "public static async Task&lt;bool> Evaluate(Customer customer)" for async.
+        /// The type the method returns, e.g. "bool", or "Task&lt;bool>" for async code.
         /// </summary>
-        private static string BuildMethodSignature(Type returnType, string[] parameterNames, Type[] parameterTypes, bool isAsync = false)
+        private static string BuildResultType(Type returnType, bool isAsync)
         {
-            var paramDecls = parameterNames.Select((name, i) =>
-            {
-                var paramType = parameterTypes[i];
-                return $"{TypeNameResolver.GetTypeName(paramType)} {name}";
-            });
+            if (!isAsync)
+                return returnType == typeof(void) ? "void" : TypeNameResolver.GetTypeName(returnType);
+            if (returnType == typeof(void))
+                return "Task";
 
-            string signaturePrefix;
-            if (isAsync)
-            {
-                // For async: unwrap Task<T> to T for the method signature
-                // e.g., if returnType is Task<bool>, method returns Task<bool> (not Task<Task<bool>>)
-                if (returnType == typeof(void))
-                    signaturePrefix = "public static async Task Evaluate";
-                else if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>))
-                {
-                    var innerType = returnType.GetGenericArguments()[0];
-                    signaturePrefix = $"public static async Task<{TypeNameResolver.GetTypeName(innerType)}> Evaluate";
-                }
-                else
-                    signaturePrefix = $"public static async Task<{TypeNameResolver.GetTypeName(returnType)}> Evaluate";
-            }
-            else
-            {
-                signaturePrefix = returnType == typeof(void)
-                    ? "public static void Evaluate"
-                    : $"public static {TypeNameResolver.GetTypeName(returnType)} Evaluate";
-            }
-
-            return $"{signaturePrefix}({string.Join(", ", paramDecls)})";
+            // A Task<Task<bool>> is awaited twice, so the method returns Task<bool>.
+            if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>))
+                returnType = returnType.GetGenericArguments()[0];
+            return $"Task<{TypeNameResolver.GetTypeName(returnType)}>";
         }
 
         /// <summary>

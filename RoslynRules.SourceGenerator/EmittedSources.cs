@@ -30,6 +30,9 @@ internal static class EmittedSources
             {
                 public CompiledRuleAttribute(string id, string parameterName, global::System.Type parameterType, string expression) { }
 
+                /// <summary>For a rule with several parameters: their names, and their types in the same order.</summary>
+                public CompiledRuleAttribute(string id, string[] parameterNames, global::System.Type[] parameterTypes, string expression) { }
+
                 /// <summary>Optional action expression executed when the rule passes.</summary>
                 public string? Action { get; set; }
             }
@@ -45,7 +48,7 @@ internal static class EmittedSources
 
             /// <summary>
             /// Declares a rule on a partial method of a <see cref="RoslynRulesClassAttribute"/> class.
-            /// The method signature supplies the parameter name/type and return type; the generator
+            /// The method signature supplies the parameter names/types and return type; the generator
             /// fills the body from <c>Expression</c> and registers a binding under <c>Id</c>.
             /// </summary>
             [global::System.AttributeUsage(global::System.AttributeTargets.Method)]

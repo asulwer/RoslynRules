@@ -59,8 +59,9 @@ This catches:
 On the first run, or when you call `Workflow.Compile()`, the workflow compiles each of its rules. Later runs compile only rules that changed. For every
 rule, RoslynRules:
 
-1. **Builds a delegate signature** from your single parameter type:
+1. **Builds a delegate signature** from the type of your parameter:
    - One parameter → `Func<T,TReturn>` or `Action<T>`
+   - Several → the same with `object[]`, which the generated code turns back into typed values
    - Async expressions → `Func<T,Task<TReturn>>` or `Func<T,Task>`
 
 2. **Generates a complete C# source file** wrapping your expression:
@@ -104,8 +105,8 @@ Subsequent calls with the same signature return the cached delegate instantly.
 ## Execution Model
 
 The compiled delegate held by each rule is an internal implementation detail (the
-`CompiledDelegate` hierarchy is `internal`). A rule takes exactly one parameter, so it
-uses a direct typed invoke — no `DynamicInvoke`. The snippets below show the
+`CompiledDelegate` hierarchy is `internal`). It takes the value of the parameter, or
+an array when there are several, and is called directly — no `DynamicInvoke`. The snippets below show the
 **public** execution surface that drives that machinery.
 
 ### Sequential

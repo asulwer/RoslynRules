@@ -63,24 +63,27 @@ namespace RoslynRules.Compiler
             AssemblyReferenceProvider? referenceProvider = null) where TDelegate : Delegate
             => (TDelegate)Compile(typeof(TDelegate), expression, parameterNames, additionalNamespaces, referenceProvider);
 
+        /// <param name="listTypes">The types of the parameters when the delegate takes all values in one array;
+        /// null when it takes them one by one.</param>
         [RequiresUnreferencedCode("RoslynRules uses reflection to inspect delegate signatures (GetMethod, GetParameters). This code may not work correctly with trimming or AOT.")]
         internal Delegate Compile(
             Type delegateType,
             string expression,
             string[] parameterNames,
             string[]? additionalNamespaces,
-            AssemblyReferenceProvider? referenceProvider)
+            AssemblyReferenceProvider? referenceProvider,
+            Type[]? listTypes = null)
         {
             AotCompatibility.ThrowIfAot("ExpressionCompiler.Compile<TDelegate>");
 
             // STEP 1: Build a unique cache key. The reference provider is part of the key so
             // that the same expression compiled under different providers is not shared.
-            var cacheKey = BuildCacheKey(delegateType, expression, parameterNames, additionalNamespaces, referenceProvider);
+            var cacheKey = BuildCacheKey(delegateType, expression, parameterNames, additionalNamespaces, referenceProvider, listTypes);
 
             // The Lazy guarantees CompileInternal runs once per key even if GetOrAdd's factory
             // is raced; the winning Lazy's Value performs the single compilation.
             var lazy = _cache.GetOrAdd(cacheKey, _ => new Lazy<Delegate>(
-                () => CompileInternal(delegateType, expression, parameterNames, additionalNamespaces, referenceProvider)));
+                () => CompileInternal(delegateType, expression, parameterNames, additionalNamespaces, referenceProvider, listTypes)));
 
             try
             {
@@ -102,7 +105,8 @@ namespace RoslynRules.Compiler
             string expression,
             string[] parameterNames,
             string[]? additionalNamespaces,
-            AssemblyReferenceProvider? referenceProvider)
+            AssemblyReferenceProvider? referenceProvider,
+            Type[]? listTypes)
         {
             // Check compile limit and recycle ALC if needed.
             lock (_lock)
@@ -119,7 +123,7 @@ namespace RoslynRules.Compiler
             var invokeMethod = delegateType.GetMethod("Invoke")!;
             var returnType = invokeMethod.ReturnType;
             var parameters = invokeMethod.GetParameters();
-            var parameterTypes = parameters.Select(p => p.ParameterType).ToArray();
+            var parameterTypes = listTypes ?? parameters.Select(p => p.ParameterType).ToArray();
 
             // STEP 3: Generate C# source code.
             var code = CodeGenerator.Generate(
@@ -127,7 +131,8 @@ namespace RoslynRules.Compiler
                 returnType,
                 parameterNames,
                 parameterTypes,
-                additionalNamespaces);
+                additionalNamespaces,
+                fromList: listTypes is not null);
 
             // STEP 4: Compile source code into raw assembly bytes.
             var assemblyBytes = AssemblyCompiler.Compile(code, parameterTypes, referenceProvider);
@@ -202,7 +207,8 @@ namespace RoslynRules.Compiler
             string expression,
             string[] parameterNames,
             string[]? additionalNamespaces,
-            AssemblyReferenceProvider? referenceProvider)
+            AssemblyReferenceProvider? referenceProvider,
+            Type[]? listTypes)
         {
             // A different provider changes which references (and thus which resolutions) are
             // available, so it must not share a compiled delegate. Providers do not define value
@@ -217,6 +223,10 @@ namespace RoslynRules.Compiler
             {
                 key += $":{string.Join(",", additionalNamespaces)}";
             }
+
+            // The delegate type is the same for every list, so it does not tell them apart.
+            if (listTypes is not null)
+                key += $":[{string.Join(";", listTypes.Select(t => t.AssemblyQualifiedName))}]";
 
             return key;
         }

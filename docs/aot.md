@@ -12,8 +12,8 @@ delegates at runtime instead of calling `Compile(...)`.
 
 No runtime Roslyn, no reflection, no runtime assembly loading.
 
-> A rule takes **exactly one parameter**. To pass several values, wrap them in a struct/class and
-> reference its members in the expression (`p.X`, `p.Y`). See [migration](migration.md).
+> Rules can use one parameter or [several](api/ruleparameter.md#several-parameters). Each front-end below shows how to
+> declare both.
 
 ## How it works
 
@@ -78,6 +78,16 @@ generated `CompiledRuleProvider`.
 // Optional named argument: Action = "..."
 ```
 
+For several parameters, give their names and their types in the same order:
+
+```csharp
+[assembly: RoslynRules.Generated.CompiledRule(
+    "7b2e4c10-0000-0000-0000-000000000004",
+    new[] { "c", "total" },
+    new[] { typeof(Customer), typeof(decimal) },
+    "c.Age >= 18 && total > 100")]
+```
+
 Repeat the attribute per rule. `typeof(Customer)` gives the generator the exact type, so the
 emitted invoker casts without reflection.
 
@@ -93,7 +103,7 @@ public static partial class EligibilityRules
 ```
 
 The generator implements the partial method body **and** registers the rule in the provider. The
-method signature supplies the parameter name/type and return type (`bool`, or `Task<bool>` for an
+method signature supplies the parameter names/types (one or several) and return type (`bool`, or `Task<bool>` for an
 async rule). The generated method is also directly callable. Expressions and actions can use the other
 members of the class, such as constants and private methods.
 
@@ -118,9 +128,18 @@ Author a JSON file and list it as an `AdditionalFiles` entry flagged for the gen
 
 Child rules (`childRules`) and rules with only an `action` are compiled as well.
 
-`parameter` is workflow-level (one parameter type for the file's rules), matching
-`Workflow.Compile(oneParameter)`. `type` is a fully-qualified type name resolved in your project.
-The same file can be loaded at runtime to build the `Workflow` (the extra `parameter` field is
+`parameter` is workflow-level: all rules in the file use it. For several parameters, use a list called `parameters`
+instead:
+
+```json
+"parameters": [
+  { "name": "c", "type": "MyApp.Models.Customer" },
+  { "name": "total", "type": "System.Decimal" }
+]
+```
+
+`type` is a fully-qualified type name resolved in your project.
+The same file can be loaded at runtime to build the `Workflow` (the extra `parameter` or `parameters` field is
 ignored by the runtime loader), so the rule `Id` values line up automatically:
 
 ```csharp
@@ -153,6 +172,7 @@ generated code, so it must return a task. The runtime compiler starts it without
 | `RR0002` | A rule `Id` is missing or not a valid GUID, and the rule was skipped. |
 | `RR0003` | Error: a JSON definition file can't be read, so none of its rules are compiled. |
 | `RR0004` | A rule has no expression, action or child rules, and was skipped. |
+| `RR0005` | Error: the parameters of a rule don't each have a name and a type, or a name is used twice. |
 
 ## Publishing with Native AOT
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using RoslynRules.Compiler;
 using RoslynRules.Models;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
@@ -31,7 +32,7 @@ namespace RoslynRules.HotReload
         private static readonly TimeSpan DefaultCheckInterval = TimeSpan.FromSeconds(5);
 
         private readonly string _path;
-        private readonly RuleParameter _parameter;
+        private readonly RuleParameter[] _parameters;
         private readonly Func<string, Workflow> _loader;
         private readonly string[]? _additionalNamespaces;
         private readonly AssemblyReferenceProvider? _referenceProvider;
@@ -66,11 +67,11 @@ namespace RoslynRules.HotReload
         /// </summary>
         public event EventHandler<WorkflowReloadFailedEventArgs>? ReloadFailed;
 
-        private WorkflowReloader(string path, RuleParameter parameter, Func<string, Workflow> loader,
+        private WorkflowReloader(string path, RuleParameter[] parameters, Func<string, Workflow> loader,
             string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider, TimeSpan debounce, TimeSpan checkInterval, ILogger? logger)
         {
             _path = path;
-            _parameter = parameter;
+            _parameters = parameters;
             _loader = loader;
             _additionalNamespaces = additionalNamespaces;
             _referenceProvider = referenceProvider;
@@ -129,9 +130,33 @@ namespace RoslynRules.HotReload
             ILogger? logger = null)
             => Watch(path, parameter, loader, additionalNamespaces, referenceProvider, debounce, logger, DefaultCheckInterval);
 
+        /// <summary>
+        /// Loads and compiles a rules file whose rules use several parameters, then watches it for changes.
+        /// Otherwise the same as
+        /// <see cref="Watch(string, RuleParameter, Func{string, Workflow}, string[], AssemblyReferenceProvider, TimeSpan?, ILogger)"/>.
+        /// </summary>
+        /// <param name="path">The rules file to load and watch.</param>
+        /// <param name="parameters">Names and types the rules are compiled for. They stay the same across reloads.</param>
+        /// <param name="loader">Creates a new, uncompiled workflow from the file path.</param>
+        /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
+        /// <param name="referenceProvider">Optional custom assembly reference provider.</param>
+        /// <param name="debounce">How long the file must be unchanged before it is reloaded. Defaults to 250 ms.</param>
+        /// <param name="logger">Optional logger for reloads, failures and exceptions thrown by event handlers.</param>
+        /// <exception cref="FileNotFoundException">Thrown when the file does not exist.</exception>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public static WorkflowReloader Watch(
+            string path,
+            IEnumerable<RuleParameter> parameters,
+            Func<string, Workflow> loader,
+            string[]? additionalNamespaces = null,
+            AssemblyReferenceProvider? referenceProvider = null,
+            TimeSpan? debounce = null,
+            ILogger? logger = null)
+            => Watch(path, Execution.RuleInput.From(parameters), loader, additionalNamespaces, referenceProvider, debounce, logger, DefaultCheckInterval);
+
         internal static WorkflowReloader Watch(
             string path,
-            RuleParameter parameter,
+            Execution.RuleInput input,
             Func<string, Workflow> loader,
             string[]? additionalNamespaces,
             AssemblyReferenceProvider? referenceProvider,
@@ -141,7 +166,7 @@ namespace RoslynRules.HotReload
         {
             AotCompatibility.ThrowIfAot(nameof(WorkflowReloader) + "." + nameof(Watch));
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
-            ArgumentNullException.ThrowIfNull(parameter);
+            ArgumentNullException.ThrowIfNull(input.First, "parameter");
             ArgumentNullException.ThrowIfNull(loader);
             if (debounce < TimeSpan.Zero || debounce > TimeSpan.FromDays(1))
                 throw new ArgumentOutOfRangeException(nameof(debounce), debounce, "Debounce must be between zero and one day.");
@@ -150,7 +175,7 @@ namespace RoslynRules.HotReload
             if (!File.Exists(fullPath))
                 throw new FileNotFoundException($"Rules file '{fullPath}' does not exist.", fullPath);
 
-            return new WorkflowReloader(fullPath, parameter, loader, additionalNamespaces, referenceProvider,
+            return new WorkflowReloader(fullPath, input.ToSchema(), loader, additionalNamespaces, referenceProvider,
                 debounce ?? DefaultDebounce, checkInterval, logger);
         }
 
@@ -378,7 +403,7 @@ namespace RoslynRules.HotReload
             workflow.Validate();
 
             // Validation only checks syntax; errors such as an unknown property surface here.
-            workflow.Compile(_parameter, _additionalNamespaces, _referenceProvider);
+            workflow.Compile(_parameters, _additionalNamespaces, _referenceProvider);
             return workflow;
         }
 

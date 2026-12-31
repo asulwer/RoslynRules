@@ -31,7 +31,11 @@ public interface IRuleEngine
 | `Validate()` | `void` | Pre-compile validation (throws) |
 | `ValidateAll()` | `ValidationError[]` | Pre-compile validation (returns) |
 
-Every method that compiles or runs rules takes a single `RuleParameter`. Wrap multiple values in a struct or class.
+Every method that compiles or runs rules takes a `RuleParameter`, or a list of them for
+[several parameters](ruleparameter.md#several-parameters).
+
+The versions with a list are optional for your own engines. If you leave them out, a list with one parameter is passed on
+to the method for one parameter, and a longer one throws `NotSupportedException`.
 
 ---
 

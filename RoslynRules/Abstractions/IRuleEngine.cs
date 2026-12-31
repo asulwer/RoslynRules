@@ -29,7 +29,7 @@ namespace RoslynRules.Abstractions
         /// <summary>
         /// Prepares all rules for the given parameter. Optional: executing compiles what is new or changed.
         /// </summary>
-        /// <param name="parameter">Input parameter definition (name + type). A rule takes exactly one parameter; wrap multiple values in a struct/class.</param>
+        /// <param name="parameter">Input parameter definition (name + type).</param>
         /// <param name="additionalNamespaces">Optional extra namespaces for compilation.</param>
         /// <param name="referenceProvider">Optional custom assembly reference provider.</param>
         void Compile(RuleParameter parameter, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null);
@@ -86,5 +86,83 @@ namespace RoslynRules.Abstractions
         /// <param name="cancellationToken">Optional cancellation token.</param>
         /// <returns>Results for every executed rule.</returns>
         Task<RuleResult[]> ExecuteParallelAsync(RuleParameter parameter, CancellationToken cancellationToken = default);
+
+        // ==================== SEVERAL PARAMETERS ====================
+        // Engines written before these existed pass a list with one parameter on to the methods above.
+
+        /// <summary>
+        /// Prepares all rules for several parameters.
+        /// </summary>
+        /// <param name="parameters">Names and types of the parameters.</param>
+        /// <param name="additionalNamespaces">Optional extra namespaces for compilation.</param>
+        /// <param name="referenceProvider">Optional custom assembly reference provider.</param>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        void Compile(IEnumerable<RuleParameter> parameters, string[]? additionalNamespaces = null, Compiler.AssemblyReferenceProvider? referenceProvider = null)
+            => Compile(Only(parameters), additionalNamespaces, referenceProvider);
+
+        /// <summary>
+        /// Runs one rule with several parameters, after the rule it depends on.
+        /// </summary>
+        /// <param name="ruleId">Id of the rule to run.</param>
+        /// <param name="parameters">Runtime parameter values, found by name.</param>
+        /// <returns>The result of that rule.</returns>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        RuleResult Execute(Guid ruleId, IEnumerable<RuleParameter> parameters)
+            => Execute(ruleId, Only(parameters));
+
+        /// <summary>
+        /// Runs one rule asynchronously with several parameters, after the rule it depends on.
+        /// </summary>
+        /// <param name="ruleId">Id of the rule to run.</param>
+        /// <param name="parameters">Runtime parameter values, found by name.</param>
+        /// <param name="cancellationToken">Optional cancellation token.</param>
+        /// <returns>The result of that rule.</returns>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        Task<RuleResult> ExecuteAsync(Guid ruleId, IEnumerable<RuleParameter> parameters, CancellationToken cancellationToken = default)
+            => ExecuteAsync(ruleId, Only(parameters), cancellationToken);
+
+        /// <summary>
+        /// Executes all rules sequentially with several parameters.
+        /// </summary>
+        /// <param name="parameters">Runtime parameter values, found by name.</param>
+        /// <returns>Results for every executed rule.</returns>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        IEnumerable<RuleResult> Execute(IEnumerable<RuleParameter> parameters)
+            => Execute(Only(parameters));
+
+        /// <summary>
+        /// Executes all rules asynchronously with several parameters.
+        /// </summary>
+        /// <param name="parameters">Runtime parameter values, found by name.</param>
+        /// <param name="cancellationToken">Optional cancellation token.</param>
+        /// <returns>Async stream of results for every executed rule.</returns>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        IAsyncEnumerable<RuleResult> ExecuteAsync(IEnumerable<RuleParameter> parameters, CancellationToken cancellationToken = default)
+            => ExecuteAsync(Only(parameters), cancellationToken);
+
+        /// <summary>
+        /// Executes independent rules in parallel with several parameters.
+        /// </summary>
+        /// <param name="parameters">Runtime parameter values, found by name.</param>
+        /// <returns>Results for every executed rule.</returns>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        RuleResult[] ExecuteParallel(IEnumerable<RuleParameter> parameters)
+            => ExecuteParallel(Only(parameters));
+
+        /// <summary>
+        /// Executes rules in parallel asynchronously with several parameters.
+        /// </summary>
+        /// <param name="parameters">Runtime parameter values, found by name.</param>
+        /// <param name="cancellationToken">Optional cancellation token.</param>
+        /// <returns>Results for every executed rule.</returns>
+        /// <exception cref="NotSupportedException">Thrown by engines that only accept one parameter, when there are more.</exception>
+        Task<RuleResult[]> ExecuteParallelAsync(IEnumerable<RuleParameter> parameters, CancellationToken cancellationToken = default)
+            => ExecuteParallelAsync(Only(parameters), cancellationToken);
+
+        private RuleParameter Only(IEnumerable<RuleParameter> parameters)
+        {
+            var input = Execution.RuleInput.From(parameters);
+            return input.Count == 1 ? input.First : throw new NotSupportedException($"{GetType().Name} accepts only one parameter.");
+        }
     }
 }

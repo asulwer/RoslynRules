@@ -4,14 +4,27 @@ using Demo.Models;
 namespace Demo.Demos;
 
 /// <summary>
-/// Demonstrates the single-parameter + wrapper-class pattern. A rule now takes
-/// exactly one parameter, so multiple values are bundled into a small wrapper
-/// object and the rule expression references the object's members.
+/// Demonstrates the two ways to give rules several values: as a list of parameters,
+/// or as one object whose members the rule expression uses.
 /// </summary>
 public static class MultiParameterDemo
 {
     public static Task Run()
     {
+        Console.WriteLine("\n--- List of Parameters ---");
+
+        // The expression uses every parameter by its name.
+        var shipping = new Workflow
+        {
+            Rules = { new Rule { Description = "Free shipping", Expression = "person.Age >= 18 && total > 100" } }
+        };
+        var free = shipping.Execute(
+        [
+            new RuleParameter("person", typeof(PersonInfo), new PersonInfo { Name = "Alice", Age = 25 }),
+            new RuleParameter("total", typeof(decimal), 250m)
+        ]).First();
+        Console.WriteLine($"  Alice age 25, total {250m:C} = {free.Success}");
+
         Console.WriteLine("\n--- Wrapper Parameter Rules ---");
 
         // Example 1: Two values bundled into one wrapper object.

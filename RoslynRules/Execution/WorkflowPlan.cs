@@ -11,7 +11,7 @@ namespace RoslynRules.Execution
 {
     /// <summary>How a workflow compiles its rules. Kept for rules that are edited later.</summary>
     internal sealed record CompileSettings(
-        RuleParameter? Parameter = null,
+        RuleParameter[]? Parameters = null,
         string[]? Namespaces = null,
         AssemblyReferenceProvider? References = null,
         ICompiledRuleProvider? Provider = null,
@@ -22,8 +22,8 @@ namespace RoslynRules.Execution
             ReferenceEquals(Provider, other.Provider) &&
             ReferenceEquals(References, other.References) &&
             (Namespaces ?? Array.Empty<string>()).SequenceEqual(other.Namespaces ?? Array.Empty<string>()) &&
-            (other.Parameter is null || Parameter is null ||
-             Parameter.Name == other.Parameter.Name && Parameter.Type == other.Parameter.Type);
+            (other.Parameters is null || Parameters is null ||
+             Parameters.Select(p => (p.Name, p.Type)).SequenceEqual(other.Parameters.Select(p => (p.Name, p.Type))));
     }
 
     /// <summary>
@@ -39,7 +39,7 @@ namespace RoslynRules.Execution
         private readonly Dictionary<Guid, (string Expression, string Action)> _textWhenFirstBound = new();
 
         /// <summary>The state of the workflow this version was made from. Never matches when a rule still has
-        /// to be compiled, because the parameter was not known yet.</summary>
+        /// to be compiled, because the parameters were not known yet.</summary>
         public long Revision { get; private set; }
         public CompileSettings Settings { get; }
 
@@ -292,13 +292,13 @@ namespace RoslynRules.Execution
             if (AotCompatibility.IsAot)
                 throw NoCodeForRule(rule);
 
-            if (Settings.Parameter is not { } parameter)
+            if (Settings.Parameters is not { } parameters)
                 return false;
 
             rule.UseCode(
-                Rule.CompileText(rule.Source, rule.ExpressionText, typeof(bool), compiler(), parameter, Settings.Namespaces, Settings.References),
-                Rule.CompileText(rule.Source, rule.ActionText, typeof(void), compiler(), parameter, Settings.Namespaces, Settings.References),
-                parameter);
+                Rule.CompileText(rule.Source, rule.ExpressionText, typeof(bool), compiler(), parameters, Settings.Namespaces, Settings.References),
+                Rule.CompileText(rule.Source, rule.ActionText, typeof(void), compiler(), parameters, Settings.Namespaces, Settings.References),
+                parameters, takesList: parameters.Length > 1);
             return true;
         }
 

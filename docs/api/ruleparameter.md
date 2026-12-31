@@ -87,44 +87,76 @@ var results = workflow.Execute(RuleParameter.ForExecute("customer", typeof(Custo
 
 ---
 
-## One Parameter per Rule
+## Several Parameters
 
-A rule takes **exactly one** `RuleParameter`. To use several values, wrap them in a struct/class
-and reference its members in the expression.
+Rules can use any number of parameters. Pass them as a list, and use each one by its name:
 
 ```csharp
-public sealed class Person
+var workflow = new Workflow
 {
-    public string Name { get; set; } = "";
-    public int Age { get; set; }
-}
-
-var parameter = new RuleParameter("p", typeof(Person), new Person { Name = "Alice", Age = 25 });
-
-var rule = new Rule
-{
-    Description = "Adult named Alice",
-    Expression = "p.Name.Length > 0 && p.Age >= 18"
+    Rules =
+    {
+        new Rule
+        {
+            Description = "Adult with a large order",
+            Expression = "customer.Age >= 18 && total > 100"
+        },
+        new Rule
+        {
+            Description = "Free shipping",
+            Expression = "country == \"US\" && total >= 50"
+        }
+    }
 };
 
-var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(new RuleParameter("p", typeof(Person)));
-var result = workflow.Execute(parameter).First();
+List<RuleParameter> parameters =
+[
+    new RuleParameter("customer", typeof(Customer), new Customer { Name = "Alice", Age = 25 }),
+    new RuleParameter("total", typeof(decimal), 250m),
+    new RuleParameter("country", typeof(string), "US")
+];
+
+foreach (var result in workflow.Execute(parameters))
+    Console.WriteLine($"{result.RuleDescription}: {result.Success}");
 ```
 
-**The parameter name in the expression** must match exactly:
+- Parameters are found by name, so their order makes no difference. A rule doesn't have to use all of them.
+- All runs of a workflow use the same names and types. A missing, unknown or duplicate name is an error.
+- An action can change what is inside a parameter, such as `customer.Processed = true`. Assigning to the
+  parameter itself, such as `total = 0`, has no effect on other rules or on your app.
+
+Every method that takes a `RuleParameter` also takes a list, an array or any other `IEnumerable<RuleParameter>`.
+A list with one parameter is the same as passing that parameter.
+
+### Or one class
+
+You can also put the values into one class and pass that as a single parameter. This is a little faster, and
+actions can change every value for the rules that follow:
 
 ```csharp
-// Expression references the single parameter by name
-var rule = new Rule { Expression = "point.X > point.Y" };
-var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(new RuleParameter("point", typeof(Point)));
+public class OrderInput
+{
+    public Customer Customer { get; set; } = new();
+    public decimal Total { get; set; }
+}
 ```
 
-**Limitations:**
-- Exactly one parameter per rule — wrap multiple values in a struct/class
-- The parameter name must be a valid C# identifier
-- The parameter type must be resolvable in the compiler's context
+```csharp
+var checks = new Workflow
+{
+    Rules = { new Rule { Expression = "input.Customer.Age >= 18 && input.Total > 100" } }
+};
+
+var input = new OrderInput { Customer = new Customer { Name = "Alice", Age = 25 }, Total = 250m };
+var passed = checks.Execute(new RuleParameter("input", typeof(OrderInput), input)).First().Success; // True
+```
+
+A property can be a list. The rule then runs once and gets the whole list: `cart.Items.Any(i => i.Price > 100)`.
+
+**Rules for names and values:**
+- The name must be a valid C# identifier, and is case-sensitive
+- Every parameter needs a value when rules run; `null` makes the rules that run fail
+- The type must be `public`
 
 ---
 

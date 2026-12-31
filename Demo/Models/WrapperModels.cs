@@ -2,7 +2,7 @@ namespace Demo.Models
 {
     /// <summary>
     /// Bundles several values into a single object so they can be passed as one rule parameter.
-    /// Demonstrates the wrapper pattern that replaces former multi-parameter rules.
+    /// Several values in one class, for rules that use a single parameter.
     /// </summary>
     public class PurchaseRequest
     {

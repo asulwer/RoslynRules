@@ -19,4 +19,5 @@ This is an opt-in package: add a reference only in projects that need the AOT pa
                   PrivateAssets="all" />
 ```
 
-A rule takes exactly **one** parameter; wrap multiple values in a struct/class.
+Rules can use one parameter or several. For several, use `CompiledRule(id, parameterNames, parameterTypes, expression)`, a
+partial method with several parameters, or a list called `parameters` in the JSON file.

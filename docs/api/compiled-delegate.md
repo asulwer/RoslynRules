@@ -9,7 +9,7 @@ nav_order: 9
 
 # CompiledDelegate
 
-Fast invocation wrappers for compiled delegates. Eliminates the overhead of `DynamicInvoke` by extracting the parameter value and calling the delegate directly. A rule takes exactly one parameter, so only single-parameter signatures (sync and async) are supported.
+Fast invocation wrappers for compiled delegates. Eliminates the overhead of `DynamicInvoke` by extracting the parameter value and calling the delegate directly. A delegate takes the value of one parameter, or an array with the values of several.
 
 ```csharp
 internal abstract class CompiledDelegate
@@ -26,7 +26,7 @@ internal static class CompiledDelegateFactory
 - **Abstract base** (`CompiledDelegate`) with a single `Invoke(object?)` method
 - **Typed wrappers** for single-parameter delegates avoid `DynamicInvoke` overhead
 - **Async wrappers** support both sync-blocking (`Invoke`) and true async (`InvokeAsync`) paths
-- **`CompiledDelegateFactory`** uses reflection to auto-detect the correct wrapper type, and throws `NotSupportedException` for a delegate that does not have exactly one parameter
+- **`CompiledDelegateFactory`** uses reflection to auto-detect the correct wrapper type, and throws `NotSupportedException` for a delegate that takes more than one argument
 - Marked with `[RequiresUnreferencedCode]` — may not work with trimming or AOT
 
 ---
@@ -156,15 +156,15 @@ var syncResult = compiledAsync.Invoke(5); // 10
 var asyncResult = await ((CompiledAsyncFunc<int, int>)compiledAsync).InvokeAsync(5); // 10
 ```
 
-### Delegates with more than one parameter are rejected
+### Delegates with more than one argument are rejected
 
 ```csharp
 Func<string, int, bool> checkLength = (s, max) => s.Length <= max;
 
-// A rule takes exactly one parameter — Wrap throws for anything else
+// The code of a rule gets one value, or one array — Wrap throws for anything else
 CompiledDelegateFactory.Wrap(checkLength); // ❌ NotSupportedException
 
-// Wrap the extra values in a single type instead
+// With one value it works
 public record LengthCheck(string Text, int Max);
 Func<LengthCheck, bool> ok = c => c.Text.Length <= c.Max;
 var compiled = CompiledDelegateFactory.Wrap(ok);
@@ -203,8 +203,7 @@ var result = compiled.Invoke(customer); // true / false (as object?)
 | `Func<T, Task<R>>` | `CompiledAsyncFunc<T, R>` | Direct cast + block/await |
 | `Func<T, Task>` | `CompiledAsyncAction<T>` | Direct cast + block/await |
 
-Every rule delegate takes exactly one parameter and is invoked through a typed wrapper —
-no `DynamicInvoke`. To pass several values, wrap them in a struct or class.
+Every rule delegate is invoked through a typed wrapper — no `DynamicInvoke`. With several parameters, `T` is `object[]`.
 
 ---
 

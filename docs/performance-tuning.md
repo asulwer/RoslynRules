@@ -148,11 +148,11 @@ await foreach (var batch in workflow.ExecuteBufferedAsync(parameter, bufferSize:
 
 ---
 
-## One Parameter per Rule
+## One or Several Parameters
 
-A rule takes exactly one parameter, invoked through a typed delegate directly (no
-`DynamicInvoke`). When a rule needs several values, wrap them in a struct or class and
-reference its members in the expression:
+A single parameter is passed to a rule directly, without allocating memory for it. With a list, the values are looked up by
+name for each rule that runs. For simple rules that takes roughly 20% longer, and about 100 bytes per rule. If that matters, put
+the values into one class:
 
 ```csharp
 // One parameter holds every input
