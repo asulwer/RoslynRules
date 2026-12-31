@@ -227,6 +227,68 @@ namespace RoslynRules.Tests.Aot
         }
 
         [Fact]
+        public async Task SeveralParameters_WorkInEveryKindOfDeclaration()
+        {
+            const string expression = "o.Total > min && await Task.FromResult(o.Items.Any(i => i < min))", action = "o.Note += min";
+            const string code = $$"""
+                [assembly: RoslynRules.Generated.CompiledRule("{{Id1}}", new[] { "o", "min" }, new[] { typeof(Shop.Order), typeof(int) }, "{{expression}}", Action = "{{action}}")]
+                namespace Shop.Rules
+                {
+                    [RoslynRules.Generated.RoslynRulesClass]
+                    public static partial class Checks
+                    {
+                        [RoslynRules.Generated.Rule("{{Id2}}", "o.Total > min", Action = "{{action}}")]
+                        public static partial bool IsLarge(Order o, int min);
+                    }
+                }
+
+                """;
+            const string json = $$"""
+                {
+                  "parameters": [ { "name": "o", "type": "Shop.Order" }, { "name": "min", "type": "System.Int32" } ],
+                  "rules": [ { "id": "{{Id3}}", "expression": "o.Total > min", "action": "{{action}}" } ]
+                }
+                """;
+            var (provider, order) = GenerateAndLoad(code, json);
+            var workflow = JsonRuleLoader.DeserializeWorkflow(json);
+            workflow.Rules.Add(new Rule(Guid.Parse(Id1)) { Expression = expression, Action = action });
+            workflow.Rules.Add(new Rule(Guid.Parse(Id2)) { Expression = "o.Total > min", Action = action });
+            workflow.BindCompiled(provider);
+            foreach (var id in new[] { Id1, Id2, Id3 })
+            {
+                provider.TryGetBinding(Guid.Parse(id), out var binding).Should().BeTrue();
+                binding!.Parameters!.Select(p => p.Name).Should().Equal("o", "min");
+            }
+
+            // In another order than they were declared in.
+            RuleParameter[] input = [new("min", typeof(int), 7), order];
+            (await workflow.ExecuteParallelAsync(input, TestContext.Current.CancellationToken)).Should().HaveCount(3).And.OnlyContain(r => r.Success && r.Exception == null);
+            workflow.Execute(input).Should().OnlyContain(r => r.Success && r.Exception == null);
+            order.Type.GetProperty("Note")!.GetValue(order.Value).Should().Be("777777");
+
+            var incomplete = () => workflow.Execute(order).ToList();
+            incomplete.Should().Throw<RoslynRules.Exceptions.RuleValidationException>().WithMessage("*'min' is missing*");
+        }
+
+        [Theory]
+        [InlineData("[]")]
+        [InlineData("{}")]
+        [InlineData("[ { \"name\": \"a\" } ]")]
+        [InlineData("[ { \"name\": \"a\", \"type\": \"System.Int32\" }, { \"name\": \"a\", \"type\": \"System.Int32\" } ]")]
+        [InlineData("[ { \"name\": \"a\", \"type\": \"System.Int32\" } ], \"parameter\": { \"name\": \"b\" }")]
+        public void JsonFile_WithInvalidParameters_IsReported(string parameters)
+            => Generate("", $"{{ \"parameters\": {parameters}, \"rules\": [ {{ \"id\": \"{Id1}\", \"expression\": \"true\" }} ] }}")
+                .Diagnostics.Should().ContainSingle().Which.Id.Should().Be("RR0003");
+
+        [Theory]
+        [InlineData("new[] { \"a\", \"b\" }, new[] { typeof(int) }")]
+        [InlineData("new[] { \"a\", \"a\" }, new[] { typeof(int), typeof(int) }")]
+        [InlineData("new string[0], new System.Type[0]")]
+        public void Attribute_WithInvalidParameters_IsReported(string parameters)
+            => Generate($"[assembly: RoslynRules.Generated.CompiledRule(\"{Id1}\", {parameters}, \"true\")]\n")
+                .Diagnostics.Should().ContainSingle().Which.Id.Should().Be("RR0005");
+
+        [Fact]
         public void Attribute_WithoutCode_IsReported()
             => Generate(Declare(Id1, " ")).Diagnostics.Should().ContainSingle().Which.Id.Should().Be("RR0004");
     }

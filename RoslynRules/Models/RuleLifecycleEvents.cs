@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace RoslynRules.Models
 {
@@ -14,9 +16,14 @@ namespace RoslynRules.Models
         public Rule Rule { get; }
 
         /// <summary>
-        /// The parameter passed to the rule. A rule takes exactly one parameter.
+        /// The parameter passed to the rule. When there are several, this is the first one of the list.
         /// </summary>
-        public RuleParameter Parameter { get; }
+        public RuleParameter Parameter => Parameters[0];
+
+        /// <summary>
+        /// All parameters passed to the rule, in the order they were given.
+        /// </summary>
+        public IReadOnlyList<RuleParameter> Parameters { get; }
 
         /// <summary>
         /// When true, the rule execution is skipped and a RuleResult with Success=true is returned.
@@ -31,7 +38,16 @@ namespace RoslynRules.Models
         public RuleExecutingEventArgs(Rule rule, RuleParameter parameter)
         {
             Rule = rule ?? throw new ArgumentNullException(nameof(rule));
-            Parameter = parameter ?? throw new ArgumentNullException(nameof(parameter));
+            Parameters = new[] { parameter ?? throw new ArgumentNullException(nameof(parameter)) };
+        }
+
+        public RuleExecutingEventArgs(Rule rule, IEnumerable<RuleParameter> parameters)
+        {
+            Rule = rule ?? throw new ArgumentNullException(nameof(rule));
+            ArgumentNullException.ThrowIfNull(parameters);
+            Parameters = parameters.ToArray();
+            if (Parameters.Count == 0)
+                throw new ArgumentException("At least one parameter is needed.", nameof(parameters));
         }
     }
 

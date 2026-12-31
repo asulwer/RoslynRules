@@ -1,5 +1,6 @@
 using RoslynRules.Models;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace RoslynRules.Aot
@@ -9,18 +10,25 @@ namespace RoslynRules.Aot
     /// pre-compiled expression/action invokers. For each of the expression and action slots, set
     /// at most one invoker — the synchronous one, or the async one when the rule's code awaits.
     /// <para>
-    /// Each invoker receives the execution engine's parameter value (the single
-    /// <see cref="RuleParameter.Value"/>; a rule takes exactly one parameter) and performs the
-    /// explicit casts the source generator emits, so no reflection or <c>DynamicInvoke</c> runs.
+    /// Each invoker receives the <see cref="RuleParameter.Value"/> of the parameter, or an <c>object?[]</c> with
+    /// all values when <see cref="Parameters"/> is set. It performs the explicit casts the source generator
+    /// emits, so no reflection or <c>DynamicInvoke</c> runs.
     /// </para>
     /// </summary>
     public sealed class CompiledRuleBinding
     {
         /// <summary>
         /// The compile-time parameter schema (name + type) used for execution-time validation.
-        /// Null only when the rule has no expression or action of its own (a grouping parent).
+        /// Null when the rule has no expression or action of its own (a grouping parent), or when
+        /// <see cref="Parameters"/> is set.
         /// </summary>
         public RuleParameter? Parameter { get; init; }
+
+        /// <summary>
+        /// The parameters (name + type) of a rule that uses several. The invokers then receive an
+        /// <c>object?[]</c> with the values in this order, whatever order they are passed to the workflow in.
+        /// </summary>
+        public IReadOnlyList<RuleParameter>? Parameters { get; init; }
 
         /// <summary>Synchronous expression invoker: value =&gt; (bool-boxed) result.</summary>
         public Func<object?, object?>? Expression { get; init; }

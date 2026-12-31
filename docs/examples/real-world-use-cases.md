@@ -35,7 +35,7 @@ public class RegistrationForm
     public string Country { get; set; } = "";
 }
 
-// A rule takes exactly one parameter, so the form and its errors are in one class
+// The form and its errors in one class, so that rules can use both
 public class RegistrationContext
 {
     public RegistrationForm Form { get; set; } = new();
@@ -151,7 +151,7 @@ public class Transaction
     public string RiskLevel { get; set; } = "low";
 }
 
-// A rule takes exactly one parameter, so the transaction and the blacklist are in one class
+// The transaction and the blacklist in one class, so that rules can use both
 public class ScreeningContext
 {
     public Transaction Transaction { get; set; } = new();
@@ -540,7 +540,7 @@ public class ContentItem
     public List<string> Violations { get; set; } = new();
 }
 
-// A rule takes exactly one parameter, so the item and the banned words are in one class
+// The item and the banned words in one class, so that rules can use both
 public class ModerationContext
 {
     public ContentItem Content { get; set; } = new();

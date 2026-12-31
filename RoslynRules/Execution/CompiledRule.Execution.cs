@@ -17,17 +17,17 @@ namespace RoslynRules.Execution
         /// Executes the rule bottom-up: children first, then Expression, then Action.
         /// </summary>
         /// <param name="context">Results of the rules that already ran. Null when no rule looks at them.</param>
-        /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
+        /// <param name="input">The parameters of this run, with their values.</param>
         /// <param name="cancellationToken">Stops the rule before its next step.</param>
-        public RuleResult Execute(RuleContext? context, RuleParameter parameter, CancellationToken cancellationToken = default)
+        public RuleResult Execute(RuleContext? context, RuleInput input, CancellationToken cancellationToken = default)
         {
             if (context?.Profiler is not { } profiler)
-                return ExecuteAndRecord(context, parameter, null, cancellationToken);
+                return ExecuteAndRecord(context, input, null, cancellationToken);
 
             var invocation = profiler.Begin(Source);
             try
             {
-                var result = ExecuteAndRecord(context, parameter, invocation, cancellationToken);
+                var result = ExecuteAndRecord(context, input, invocation, cancellationToken);
                 invocation.Complete(result);
                 return result;
             }
@@ -45,7 +45,7 @@ namespace RoslynRules.Execution
         /// <summary>
         /// Executes the rule, records metrics, logs, and stores the result in the context.
         /// </summary>
-        private RuleResult ExecuteAndRecord(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, CancellationToken cancellationToken)
+        private RuleResult ExecuteAndRecord(RuleContext? context, RuleInput input, RuleInvocation? invocation, CancellationToken cancellationToken)
         {
             if (TrySkipForFailedDependency(context, out var skipped))
                 return skipped;
@@ -56,7 +56,7 @@ namespace RoslynRules.Execution
 
             try
             {
-                result = ExecuteCore(context, parameter, invocation, cancellationToken);
+                result = ExecuteCore(context, input, invocation, cancellationToken);
             }
             catch (RuleTimeoutException ex)
             {
@@ -146,26 +146,26 @@ namespace RoslynRules.Execution
         /// Exceptions propagate naturally — caught by ExecuteAndRecord for logging.
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
-        /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
+        /// <param name="input">The parameters of this run, with their values.</param>
         /// <param name="invocation">The invocation being profiled, or null.</param>
-        private RuleResult ExecuteCore(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, CancellationToken cancellationToken)
+        private RuleResult ExecuteCore(RuleContext? context, RuleInput input, RuleInvocation? invocation, CancellationToken cancellationToken)
         {
-            CheckCanRun(parameter);
+            CheckCanRun(input);
 
-            if (TryGetCached(context, parameter, invocation, out var cacheKey, out var cached))
+            if (TryGetCached(context, input, invocation, out var cacheKey, out var cached))
                 return cached;
 
             var start = Stopwatch.GetTimestamp();
 
-            if (Source.RaiseExecuting(parameter) is { Cancel: true } cancelled)
+            if (Source.RaiseExecuting(input) is { Cancel: true } cancelled)
                 return CompleteCancelled(cancelled, start, invocation);
 
             RuleResult result;
             try
             {
                 result = Timeout.HasValue
-                    ? ExecuteWithTimeout(context, parameter, Timeout.Value)
-                    : ExecuteCoreInternal(context, parameter, cancellationToken);
+                    ? ExecuteWithTimeout(context, input, Timeout.Value)
+                    : ExecuteCoreInternal(context, input, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -182,10 +182,10 @@ namespace RoslynRules.Execution
         /// NOTE: This blocks a thread-pool thread. For production use with timeouts,
         /// prefer the async methods, which use cooperative cancellation without blocking.
         /// </summary>
-        private RuleResult ExecuteWithTimeout(RuleContext? context, RuleParameter parameter, TimeSpan timeout)
+        private RuleResult ExecuteWithTimeout(RuleContext? context, RuleInput input, TimeSpan timeout)
         {
             using var cts = new CancellationTokenSource();
-            var workTask = Task.Run(() => ExecuteCoreInternal(context, parameter, cts.Token), cts.Token);
+            var workTask = Task.Run(() => ExecuteCoreInternal(context, input, cts.Token), cts.Token);
 
             // Wait on this thread. A timer would need a free thread-pool thread to report the timeout,
             // so with a busy pool it would fire late, or after the rule had already finished.
@@ -235,10 +235,10 @@ namespace RoslynRules.Execution
         /// Looks for a cached result. The key is null when this rule or value is not cached. It is made before
         /// the rule runs, because the action may change the value.
         /// </summary>
-        private bool TryGetCached(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, out string? key, out RuleResult result)
+        private bool TryGetCached(RuleContext? context, RuleInput input, RuleInvocation? invocation, out string? key, out RuleResult result)
         {
             result = default;
-            key = Cache is null ? null : CacheKeyBuilder.Build(parameter);
+            key = Cache is null ? null : CacheKeyBuilder.Build(input);
             if (key is null)
                 return false;
 
@@ -278,19 +278,28 @@ namespace RoslynRules.Execution
         }
 
         /// <summary>
-        /// Checks that there is something to run and that the parameter is the one the rule was compiled for.
+        /// Checks that there is something to run and that the parameters are the ones the rule was compiled for.
         /// </summary>
-        /// <param name="parameter">Runtime parameter passed to Execute.</param>
+        /// <param name="input">The parameters passed to Execute.</param>
         /// <exception cref="NotCompiledException">Thrown when the rule has nothing to run.</exception>
-        /// <exception cref="RuleValidationException">Thrown when the parameter name or type does not match.</exception>
-        private void CheckCanRun(RuleParameter parameter)
+        /// <exception cref="RuleValidationException">Thrown when a name or type does not match.</exception>
+        private void CheckCanRun(RuleInput input)
         {
             if (Expression is null && Action is null && !HasAnyChildren)
                 throw new NotCompiledException(Id);
 
             // Nothing to check for a rule that only groups child rules.
-            if (Parameter is not { } compiled)
+            if (Parameters is not { } expected)
                 return;
+
+            if (expected.Length > 1 || input.Count > 1)
+            {
+                CheckList(expected, input);
+                return;
+            }
+
+            var compiled = expected[0];
+            var parameter = input.First;
 
             // Validate name matches compile-time name.
             if (!string.Equals(parameter.Name, compiled.Name, StringComparison.Ordinal))
@@ -313,25 +322,56 @@ namespace RoslynRules.Execution
             }
         }
 
+        private void CheckList(RuleParameter[] expected, RuleInput input)
+        {
+            // Names are unique, so when all are found and there are not more, there is no unknown one either.
+            var matches = input.Count == expected.Length;
+            foreach (var parameter in expected)
+                matches = matches && input.Find(parameter.Name) is { } given && given.Type.IsAssignableTo(parameter.Type);
+            if (!matches)
+                throw ParameterMismatch(expected, input);
+        }
+
+        private RuleValidationException ParameterMismatch(RuleParameter[] expected, RuleInput input)
+        {
+            var problems = new List<string>();
+            foreach (var parameter in expected)
+            {
+                if (input.Find(parameter.Name) is not { } given)
+                    problems.Add($"'{parameter.Name}' is missing.");
+                else if (!given.Type.IsAssignableTo(parameter.Type))
+                    problems.Add($"'{parameter.Name}' has the type '{given.Type.Name}' instead of '{parameter.Type.Name}'.");
+            }
+
+            foreach (var given in input.ToArray())
+            {
+                if (!Array.Exists(expected, p => string.Equals(p.Name, given.Name, StringComparison.Ordinal)))
+                    problems.Add($"'{given.Name}' is not one of the compiled parameters.");
+            }
+            return new RuleValidationException(
+                $"Parameter mismatch for rule '{Source.Description}' (Id: {Id}). {string.Join(" ", problems)} " +
+                $"Expected: {string.Join(", ", Array.ConvertAll(expected, p => $"{p.Name} ({p.Type.Name})"))}. " +
+                "All runs of a workflow use the same parameters; call Compile() to change them.");
+        }
+
         /// <summary>
         /// Evaluates children, Expression and Action. Events, caching and timeout are handled by
         /// ExecuteCore, so a worker abandoned after a timeout cannot raise this rule's events or cache its result.
         /// </summary>
-        private RuleResult ExecuteCoreInternal(RuleContext? context, RuleParameter parameter, CancellationToken cancellationToken)
+        private RuleResult ExecuteCoreInternal(RuleContext? context, RuleInput input, CancellationToken cancellationToken)
         {
-            // A rule takes exactly one parameter; pass its value straight to the delegate.
-            // Only materialized when there is a delegate to invoke — a parent rule with only
+            // Only needed when there is a delegate to invoke — a parent rule with only
             // child rules has no compiled delegate.
-            object? paramValue = null;
+            object? value = null;
             if (Expression != null || Action != null)
-                paramValue = parameter.Value;
+                value = TakesList ? input.ValuesFor(Parameters!) : input.First.Value;
 
             // Bottom-up: evaluate all active children first
             var childResults = Children.Length > 0 ? new List<RuleResult>(Children.Length) : null;
             foreach (var child in Children)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var childResult = child.Execute(context, parameter, cancellationToken);
+                var childResult = child.Execute(context, input, cancellationToken);
                 childResults!.Add(childResult);
                 if (!childResult.Success)
                     return Result(false, childResults: childResults);
@@ -342,7 +382,7 @@ namespace RoslynRules.Execution
             // Evaluate compiled Expression if present
             if (Expression != null)
             {
-                var exprResult = Expression.Invoke(paramValue);
+                var exprResult = Expression.Invoke(value);
                 if (!(bool)exprResult!)
                     return Result(false, childResults: childResults);
             }
@@ -352,7 +392,7 @@ namespace RoslynRules.Execution
             // Execute compiled Action if present
             if (Action != null)
             {
-                var actionResult = Action.Invoke(paramValue);
+                var actionResult = Action.Invoke(value);
                 return Result(true, actionResult, childResults: childResults);
             }
 
@@ -366,19 +406,19 @@ namespace RoslynRules.Execution
         /// them, the Expression and the Action is properly awaited.
         /// </summary>
         /// <param name="context">Results of the rules that already ran. Null when no rule looks at them.</param>
-        /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
+        /// <param name="input">The parameters of this run, with their values.</param>
         /// <param name="cancellationToken">Stops the rule before its next step.</param>
-        public Task<RuleResult> ExecuteAsync(RuleContext? context, RuleParameter parameter, CancellationToken cancellationToken = default)
+        public Task<RuleResult> ExecuteAsync(RuleContext? context, RuleInput input, CancellationToken cancellationToken = default)
             => context?.Profiler is { } profiler
-                ? ExecuteProfiledAsync(profiler, context, parameter, cancellationToken)
-                : ExecuteAndRecordAsync(context, parameter, null, cancellationToken);
+                ? ExecuteProfiledAsync(profiler, context, input, cancellationToken)
+                : ExecuteAndRecordAsync(context, input, null, cancellationToken);
 
-        private async Task<RuleResult> ExecuteProfiledAsync(ProfilerSession profiler, RuleContext context, RuleParameter parameter, CancellationToken cancellationToken)
+        private async Task<RuleResult> ExecuteProfiledAsync(ProfilerSession profiler, RuleContext context, RuleInput input, CancellationToken cancellationToken)
         {
             var invocation = profiler.Begin(Source);
             try
             {
-                var result = await ExecuteAndRecordAsync(context, parameter, invocation, cancellationToken).ConfigureAwait(false);
+                var result = await ExecuteAndRecordAsync(context, input, invocation, cancellationToken).ConfigureAwait(false);
                 invocation.Complete(result);
                 return result;
             }
@@ -396,7 +436,7 @@ namespace RoslynRules.Execution
         /// <summary>
         /// Executes the rule asynchronously, records metrics, logs, and stores the result in the context.
         /// </summary>
-        private async Task<RuleResult> ExecuteAndRecordAsync(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, CancellationToken cancellationToken)
+        private async Task<RuleResult> ExecuteAndRecordAsync(RuleContext? context, RuleInput input, RuleInvocation? invocation, CancellationToken cancellationToken)
         {
             if (TrySkipForFailedDependency(context, out var skipped))
                 return skipped;
@@ -407,7 +447,7 @@ namespace RoslynRules.Execution
 
             try
             {
-                result = await ExecuteCoreAsync(context, parameter, invocation, cancellationToken).ConfigureAwait(false);
+                result = await ExecuteCoreAsync(context, input, invocation, cancellationToken).ConfigureAwait(false);
             }
             catch (RuleTimeoutException ex)
             {
@@ -443,26 +483,26 @@ namespace RoslynRules.Execution
         /// Exceptions propagate naturally — caught by ExecuteAndRecordAsync for logging.
         /// </summary>
         /// <param name="context">Optional context for accessing dependency results.</param>
-        /// <param name="parameter">Runtime parameter value. A rule takes exactly one parameter.</param>
+        /// <param name="input">The parameters of this run, with their values.</param>
         /// <param name="invocation">The invocation being profiled, or null.</param>
-        private async Task<RuleResult> ExecuteCoreAsync(RuleContext? context, RuleParameter parameter, RuleInvocation? invocation, CancellationToken cancellationToken)
+        private async Task<RuleResult> ExecuteCoreAsync(RuleContext? context, RuleInput input, RuleInvocation? invocation, CancellationToken cancellationToken)
         {
-            CheckCanRun(parameter);
+            CheckCanRun(input);
 
-            if (TryGetCached(context, parameter, invocation, out var cacheKey, out var cached))
+            if (TryGetCached(context, input, invocation, out var cacheKey, out var cached))
                 return cached;
 
             var start = Stopwatch.GetTimestamp();
 
-            if (Source.RaiseExecuting(parameter) is { Cancel: true } cancelled)
+            if (Source.RaiseExecuting(input) is { Cancel: true } cancelled)
                 return CompleteCancelled(cancelled, start, invocation);
 
             RuleResult result;
             try
             {
                 result = Timeout.HasValue
-                    ? await ExecuteWithTimeoutAsync(context, parameter, Timeout.Value, cancellationToken).ConfigureAwait(false)
-                    : await ExecuteCoreAsyncInternal(context, parameter, cancellationToken).ConfigureAwait(false);
+                    ? await ExecuteWithTimeoutAsync(context, input, Timeout.Value, cancellationToken).ConfigureAwait(false)
+                    : await ExecuteCoreAsyncInternal(context, input, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -478,7 +518,7 @@ namespace RoslynRules.Execution
         /// Runs the rule on a worker thread and abandons it if the timeout elapses first. Code without await
         /// would otherwise keep the caller busy until it is done, however long that takes.
         /// </summary>
-        private async Task<RuleResult> ExecuteWithTimeoutAsync(RuleContext? context, RuleParameter parameter, TimeSpan timeout, CancellationToken cancellationToken)
+        private async Task<RuleResult> ExecuteWithTimeoutAsync(RuleContext? context, RuleInput input, TimeSpan timeout, CancellationToken cancellationToken)
         {
             using var stopRule = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             using var stopTimer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -489,7 +529,7 @@ namespace RoslynRules.Execution
             {
                 var start = Stopwatch.GetTimestamp();
                 started.SetResult(Task.Delay(timeout, stopTimer.Token));
-                var result = await ExecuteCoreAsyncInternal(context, parameter, stopRule.Token).ConfigureAwait(false);
+                var result = await ExecuteCoreAsyncInternal(context, input, stopRule.Token).ConfigureAwait(false);
                 return (Result: result, Elapsed: Stopwatch.GetElapsedTime(start));
             }, CancellationToken.None);
 
@@ -512,21 +552,20 @@ namespace RoslynRules.Execution
         /// <summary>
         /// Core async execution logic without timeout or logging.
         /// </summary>
-        private async Task<RuleResult> ExecuteCoreAsyncInternal(RuleContext? context, RuleParameter parameter, CancellationToken cancellationToken)
+        private async Task<RuleResult> ExecuteCoreAsyncInternal(RuleContext? context, RuleInput input, CancellationToken cancellationToken)
         {
-            // A rule takes exactly one parameter; pass its value straight to the delegate.
-            // Only materialized when there is a delegate to invoke — a parent rule with only
+            // Only needed when there is a delegate to invoke — a parent rule with only
             // child rules has no compiled delegate.
-            object? paramValue = null;
+            object? value = null;
             if (Expression != null || Action != null)
-                paramValue = parameter.Value;
+                value = TakesList ? input.ValuesFor(Parameters!) : input.First.Value;
 
             // Bottom-up: evaluate all active children first (async)
             var childResults = Children.Length > 0 ? new List<RuleResult>(Children.Length) : null;
             foreach (var child in Children)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var childResult = await child.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
+                var childResult = await child.ExecuteAsync(context, input, cancellationToken).ConfigureAwait(false);
                 childResults!.Add(childResult);
                 if (!childResult.Success)
                     return Result(false, childResults: childResults);
@@ -538,8 +577,8 @@ namespace RoslynRules.Execution
             if (Expression != null)
             {
                 var exprResult = Expression is CompiledAsyncDelegate asyncExpression
-                    ? await asyncExpression.InvokeAsync(paramValue).ConfigureAwait(false)
-                    : Expression.Invoke(paramValue);
+                    ? await asyncExpression.InvokeAsync(value).ConfigureAwait(false)
+                    : Expression.Invoke(value);
 
                 if (!(bool)exprResult!)
                     return Result(false, childResults: childResults);
@@ -551,8 +590,8 @@ namespace RoslynRules.Execution
             if (Action != null)
             {
                 var actionResult = Action is CompiledAsyncDelegate asyncAction
-                    ? await asyncAction.InvokeAsync(paramValue).ConfigureAwait(false)
-                    : Action.Invoke(paramValue);
+                    ? await asyncAction.InvokeAsync(value).ConfigureAwait(false)
+                    : Action.Invoke(value);
                 return Result(true, actionResult, childResults: childResults);
             }
 

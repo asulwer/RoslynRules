@@ -52,19 +52,15 @@ var result = test.Run();
 
 ### Testing with Multiple Values
 
-A rule takes exactly one parameter, so wrap multiple values in a struct or class and
-supply that single input.
+Call `WithInput` once for each parameter that the rule uses:
 
 ```csharp
-public record ValidationInput(Customer Customer, Config Config);
-
-var input = new ValidationInput(
-    new Customer { Age = 25 },
-    new Config { MinAge = 18 });
-
-var test = RuleTest.For(complexRule)
-    .WithInput("input", input)   // one parameter wrapping both values
+var test = RuleTest.For(new Rule { Expression = "customer.Age >= minAge" })
+    .WithInput("customer", new Customer { Age = 25 })
+    .WithInput("minAge", 18)
     .ExpectSuccess();
+
+test.Run();
 ```
 
 ## RuleResult Assertions

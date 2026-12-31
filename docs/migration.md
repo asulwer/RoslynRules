@@ -36,16 +36,14 @@ Behavior that changed:
 
 ---
 
-## Breaking: a rule now takes exactly one parameter
+## Several parameters
 
-A rule takes **exactly one** `RuleParameter`. The previous multi-parameter support (up to 16
-parameters) has been removed. When a rule needs several values, wrap them in a small struct or
-class and pass one `RuleParameter` of that type; reference the wrapper's members in the
-expression.
+Versions from 2026.6.3 accepted up to 16 parameters, and later ones only a single `RuleParameter`. Now both work: every
+method that takes a `RuleParameter` also takes a list, and the list can have any length.
 
-Before (multi-parameter):
 ```csharp
 var rule = new Rule { Expression = "price > 0 && quantity > 0" };
+var workflow = new Workflow { Rules = { rule } };
 
 workflow.Compile(new[]
 {
@@ -54,18 +52,9 @@ workflow.Compile(new[]
 });
 ```
 
-After (single parameter + wrapper):
-```csharp
-public record Order(decimal Price, int Quantity);
+Rules that you rewrote to use one class, such as `order.Price > 0 && order.Quantity > 0`, keep working as they are.
 
-var rule = new Rule { Expression = "order.Price > 0 && order.Quantity > 0" };
-
-workflow.Compile(new RuleParameter("order", typeof(Order)));
-```
-
-`Compile`, `Execute`, `ExecuteAsync`, `ExecuteParallel`, `ExecuteParallelAsync`, and
-`ExecuteBufferedAsync` now take a single `RuleParameter` instead of a `RuleParameter[]`.
-`RuleExecutingEventArgs.Parameters` has been renamed to `Parameter` (a single `RuleParameter`).
+In an `OnRuleExecuting` handler, `Parameters` has all parameters. `Parameter` is the first one.
 
 ---
 
@@ -76,21 +65,9 @@ workflow.Compile(new RuleParameter("order", typeof(Order)));
 | 0.x | 1.x | Migration |
 |-----|-----|-----------|
 | `Rule.Id` auto-generated | `Rule.Id` still auto-generated | No change |
-| One parameter per rule | One parameter per rule | Wrap multiple values in a struct/class |
+| One parameter per rule | Any number of parameters | [Several parameters](#several-parameters) |
 | No `ValidateSemantics` | Static `ValidateSemantics` overloads | Use for input validation |
 | `AssemblyReferenceProvider` basic | Whitelist + hardening | Review whitelist |
-
-### Wrapping Multiple Values
-
-A rule takes exactly one parameter. Wrap multiple values in a struct or class and
-reference its members in the expression:
-
-```csharp
-public record Input(int A, int B);
-
-var rule = new Rule { Expression = "input.A > input.B" };
-var param = new RuleParameter("input", typeof(Input), new Input(1, 2));
-```
 
 ### Static ValidateSemantics
 
@@ -115,7 +92,7 @@ Rule.ValidateSemantics(userExpression, typeof(Customer), "customer");
 | `Rule.RuleName` | `Rule.Description` |
 | `Rule.SuccessEvent` | Use `Rule.Action` |
 | `Rule.ErrorMessage` | Not needed — exceptions on failure |
-| Multi-parameter | One parameter — wrap multiple values in a struct/class |
+| Multi-parameter | The same: `Execute(parameters)` with a list |
 | `DynamicInvoke` | Typed delegates |
 
 ## Example Migration
@@ -180,7 +157,7 @@ var results = workflow.Execute(new RuleParameter("customer", typeof(Customer), c
 | Thread safety | Unchangeable compiled versions, no locks |
 | Validation | Catch errors before runtime |
 | Async | Native async/await support |
-| Single parameter | One typed parameter — wrap multiple values in a struct/class |
+| Parameters | One, or a list of any length; checked by name and type |
 
 ## License
 

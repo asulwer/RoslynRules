@@ -301,12 +301,37 @@ namespace RoslynRules.Models
             ExpressionCompiler? compiler = null)
         {
             ArgumentNullException.ThrowIfNull(parameter);
+            CompileFor(parameter, additionalNamespaces, referenceProvider, ruleProvider, compiler);
+        }
+
+        /// <summary>
+        /// Prepares all active rules for several parameters. Otherwise the same as
+        /// <see cref="Compile(RuleParameter, string[], AssemblyReferenceProvider, ICompiledRuleProvider, ExpressionCompiler)"/>.
+        /// </summary>
+        /// <param name="parameters">Names and types of the parameters. Every rule in this workflow can use all of them.</param>
+        /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
+        /// <param name="referenceProvider">The assemblies rules can use.</param>
+        /// <param name="ruleProvider">Build-time code to use instead of compiling.</param>
+        /// <param name="compiler">Compiler to use instead of the workflow's own.</param>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
+        public void Compile(
+            IEnumerable<RuleParameter> parameters,
+            string[]? additionalNamespaces = null,
+            AssemblyReferenceProvider? referenceProvider = null,
+            ICompiledRuleProvider? ruleProvider = null,
+            ExpressionCompiler? compiler = null)
+            => CompileFor(RuleInput.From(parameters), additionalNamespaces, referenceProvider, ruleProvider, compiler);
+
+        private void CompileFor(RuleInput input, string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider,
+            ICompiledRuleProvider? ruleProvider, ExpressionCompiler? compiler)
+        {
             if (ruleProvider is null)
                 AotCompatibility.ThrowIfAot(nameof(Compile));
 
             lock (_planLock)
             {
-                _settings = new CompileSettings(Schema(parameter), additionalNamespaces, referenceProvider, ruleProvider, compiler);
+                _settings = new CompileSettings(input.ToSchema(), additionalNamespaces, referenceProvider, ruleProvider, compiler);
                 MarkChanged();
                 _plan = CreatePlan(_settings);
             }
@@ -314,6 +339,9 @@ namespace RoslynRules.Models
 
         void IRuleEngine.Compile(RuleParameter parameter, string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider)
             => Compile(parameter, additionalNamespaces, referenceProvider);
+
+        void IRuleEngine.Compile(IEnumerable<RuleParameter> parameters, string[]? additionalNamespaces, AssemblyReferenceProvider? referenceProvider)
+            => Compile(parameters, additionalNamespaces, referenceProvider);
 
         /// <summary>
         /// Uses pre-compiled delegates from a build-time, source-generated <see cref="ICompiledRuleProvider"/>.
@@ -342,19 +370,19 @@ namespace RoslynRules.Models
         /// <summary>
         /// Returns the version to run, after compiling what is new or changed.
         /// </summary>
-        private WorkflowPlan GetPlan(RuleParameter parameter)
+        private WorkflowPlan GetPlan(RuleInput input)
         {
             if (_plan is { } plan && plan.Revision == Volatile.Read(ref _revision))
                 return plan;
 
-            ArgumentNullException.ThrowIfNull(parameter);
+            ArgumentNullException.ThrowIfNull(input.First, "parameter");
             lock (_planLock)
             {
                 if (_plan is { } current && current.Revision == Volatile.Read(ref _revision))
                     return current;
 
-                // Without a call to Compile, the first run that succeeds decides the parameter.
-                var settings = _settings.Parameter is null ? _settings with { Parameter = Schema(parameter) } : _settings;
+                // Without a call to Compile, the first run that succeeds decides the parameters.
+                var settings = _settings.Parameters is null ? _settings with { Parameters = input.ToSchema() } : _settings;
                 _plan = CreatePlan(settings);
                 _settings = settings;
                 return _plan;
@@ -369,9 +397,6 @@ namespace RoslynRules.Models
             return WorkflowPlan.Create(_rules.Items, revision, settings, _plan,
                 () => settings.Compiler ?? (_compiler ??= new ExpressionCompiler()));
         }
-
-        // Does not hold on to the value of a run.
-        private static RuleParameter Schema(RuleParameter parameter) => new(parameter.Name, parameter.Type);
 
         // ==================== PROFILING ====================
 
@@ -395,19 +420,33 @@ namespace RoslynRules.Models
         /// switched off, nothing runs and both Success and IsActive are false.</returns>
         /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
         /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
-        public RuleResult Execute(Guid ruleId, RuleParameter parameter)
+        public RuleResult Execute(Guid ruleId, RuleParameter parameter) => RunOne(ruleId, parameter);
+
+        /// <summary>
+        /// Runs one rule and its child rules with several parameters.
+        /// Otherwise the same as <see cref="Execute(Guid, RuleParameter)"/>.
+        /// </summary>
+        /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <returns>The result of the requested rule.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
+        /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
+        public RuleResult Execute(Guid ruleId, IEnumerable<RuleParameter> parameters) => RunOne(ruleId, RuleInput.From(parameters));
+
+        private RuleResult RunOne(Guid ruleId, RuleInput input)
         {
             if (!IsActive)
                 return CompiledRule.SkipInactive(FindRule(ruleId));
 
-            var rule = FindRule(ruleId, parameter);
+            var rule = FindRule(ruleId, input);
             if (!rule.IsActive)
                 return rule.SkipInactive();
 
             var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
-                dependency.Execute(context, parameter);
-            return rule.Execute(context, parameter);
+                dependency.Execute(context, input);
+            return rule.Execute(context, input);
         }
 
         /// <summary>
@@ -421,27 +460,44 @@ namespace RoslynRules.Models
         /// switched off, nothing runs and both Success and IsActive are false.</returns>
         /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
         /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
-        public async Task<RuleResult> ExecuteAsync(Guid ruleId, RuleParameter parameter, CancellationToken cancellationToken = default)
+        public Task<RuleResult> ExecuteAsync(Guid ruleId, RuleParameter parameter, CancellationToken cancellationToken = default)
+            => RunOneAsync(ruleId, parameter, cancellationToken);
+
+        /// <summary>
+        /// Runs one rule and its child rules asynchronously with several parameters.
+        /// Otherwise the same as <see cref="ExecuteAsync(Guid, RuleParameter, CancellationToken)"/>.
+        /// </summary>
+        /// <param name="ruleId">Id of a rule in this workflow, at any level.</param>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
+        /// <returns>The result of the requested rule.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        /// <exception cref="RuleNotFoundException">Thrown when this workflow has no rule with that id.</exception>
+        /// <exception cref="RuleCompilationException">Thrown when an active rule does not compile.</exception>
+        public Task<RuleResult> ExecuteAsync(Guid ruleId, IEnumerable<RuleParameter> parameters, CancellationToken cancellationToken = default)
+            => RunOneAsync(ruleId, RuleInput.From(parameters), cancellationToken);
+
+        private async Task<RuleResult> RunOneAsync(Guid ruleId, RuleInput input, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsActive)
                 return CompiledRule.SkipInactive(FindRule(ruleId));
 
-            var rule = FindRule(ruleId, parameter);
+            var rule = FindRule(ruleId, input);
             if (!rule.IsActive)
                 return rule.SkipInactive();
 
             var context = CreateContext(rule.UsesDependencies);
             foreach (var dependency in rule.RunFirst)
             {
-                await dependency.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
+                await dependency.ExecuteAsync(context, input, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
-            return await rule.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
+            return await rule.ExecuteAsync(context, input, cancellationToken).ConfigureAwait(false);
         }
 
-        private CompiledRule FindRule(Guid ruleId, RuleParameter parameter)
-            => GetPlan(parameter).TryGetRule(ruleId, out var rule) ? rule : throw new RuleNotFoundException(ruleId, Id, Description);
+        private CompiledRule FindRule(Guid ruleId, RuleInput input)
+            => GetPlan(input).TryGetRule(ruleId, out var rule) ? rule : throw new RuleNotFoundException(ruleId, Id, Description);
 
         // Looks without compiling, because nothing is going to run.
         private Rule FindRule(Guid ruleId)
@@ -464,16 +520,27 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <returns>Enumerable of results, one per evaluated rule.</returns>
-        public IEnumerable<RuleResult> Execute(RuleParameter parameter)
+        public IEnumerable<RuleResult> Execute(RuleParameter parameter) => RunAll(parameter);
+
+        /// <summary>
+        /// Executes all active rules sequentially with several parameters.
+        /// Otherwise the same as <see cref="Execute(RuleParameter)"/>: rules run while the results are read.
+        /// </summary>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <returns>Enumerable of results, one per evaluated rule.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public IEnumerable<RuleResult> Execute(IEnumerable<RuleParameter> parameters) => RunAll(RuleInput.From(parameters));
+
+        private IEnumerable<RuleResult> RunAll(RuleInput input)
         {
             if (!IsActive)
                 yield break;
 
-            var plan = GetPlan(parameter);
+            var plan = GetPlan(input);
             var context = CreateContext(plan.UsesDependencies);
             foreach (var rule in plan.Ordered)
             {
-                yield return rule.Execute(context, parameter);
+                yield return rule.Execute(context, input);
             }
         }
 
@@ -486,12 +553,23 @@ namespace RoslynRules.Models
         /// </summary>
         /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <returns>Array of results in the order the rules run.</returns>
-        public RuleResult[] ExecuteParallel(RuleParameter parameter)
+        public RuleResult[] ExecuteParallel(RuleParameter parameter) => RunParallel(parameter);
+
+        /// <summary>
+        /// Executes all active rules in parallel with several parameters.
+        /// Otherwise the same as <see cref="ExecuteParallel(RuleParameter)"/>.
+        /// </summary>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <returns>Array of results in the order the rules run.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public RuleResult[] ExecuteParallel(IEnumerable<RuleParameter> parameters) => RunParallel(RuleInput.From(parameters));
+
+        private RuleResult[] RunParallel(RuleInput input)
         {
             if (!IsActive)
                 return Array.Empty<RuleResult>();
 
-            var plan = GetPlan(parameter);
+            var plan = GetPlan(input);
             var context = CreateContext(plan.UsesDependencies);
             var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
@@ -504,7 +582,7 @@ namespace RoslynRules.Models
                 {
                     try
                     {
-                        stepResults[i] = step[i].Execute(context, parameter);
+                        stepResults[i] = step[i].Execute(context, input);
                     }
                     catch (Exception ex)
                     {
@@ -536,19 +614,31 @@ namespace RoslynRules.Models
         /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
         /// <returns>Enumerable of async results, one per evaluated rule.</returns>
-        public async IAsyncEnumerable<RuleResult> ExecuteAsync(
-            RuleParameter parameter,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public IAsyncEnumerable<RuleResult> ExecuteAsync(RuleParameter parameter, CancellationToken cancellationToken = default)
+            => RunAllAsync(parameter, cancellationToken);
+
+        /// <summary>
+        /// Executes all active rules asynchronously with several parameters.
+        /// Otherwise the same as <see cref="ExecuteAsync(RuleParameter, CancellationToken)"/>.
+        /// </summary>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
+        /// <returns>Enumerable of async results, one per evaluated rule.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public IAsyncEnumerable<RuleResult> ExecuteAsync(IEnumerable<RuleParameter> parameters, CancellationToken cancellationToken = default)
+            => RunAllAsync(RuleInput.From(parameters), cancellationToken);
+
+        private async IAsyncEnumerable<RuleResult> RunAllAsync(RuleInput input, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             if (!IsActive)
                 yield break;
 
-            var plan = GetPlan(parameter);
+            var plan = GetPlan(input);
             var context = CreateContext(plan.UsesDependencies);
             foreach (var rule in plan.Ordered)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return await rule.ExecuteAsync(context, parameter, cancellationToken).ConfigureAwait(false);
+                yield return await rule.ExecuteAsync(context, input, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -563,14 +653,26 @@ namespace RoslynRules.Models
         /// <param name="parameter">The parameter with the value to check, passed to each rule.</param>
         /// <param name="cancellationToken">Stops the run before the next step of each rule. Code that is already running is not interrupted.</param>
         /// <returns>Array of results in the order the rules run.</returns>
-        public async Task<RuleResult[]> ExecuteParallelAsync(
-            RuleParameter parameter,
-            CancellationToken cancellationToken = default)
+        public Task<RuleResult[]> ExecuteParallelAsync(RuleParameter parameter, CancellationToken cancellationToken = default)
+            => RunParallelAsync(parameter, cancellationToken);
+
+        /// <summary>
+        /// Executes all active rules in parallel asynchronously with several parameters.
+        /// Otherwise the same as <see cref="ExecuteParallelAsync(RuleParameter, CancellationToken)"/>.
+        /// </summary>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
+        /// <returns>Array of results in the order the rules run.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public Task<RuleResult[]> ExecuteParallelAsync(IEnumerable<RuleParameter> parameters, CancellationToken cancellationToken = default)
+            => RunParallelAsync(RuleInput.From(parameters), cancellationToken);
+
+        private async Task<RuleResult[]> RunParallelAsync(RuleInput input, CancellationToken cancellationToken)
         {
             if (!IsActive)
                 return Array.Empty<RuleResult>();
 
-            var plan = GetPlan(parameter);
+            var plan = GetPlan(input);
             var context = CreateContext(plan.UsesDependencies);
             var results = new Dictionary<Guid, RuleResult>(plan.Ordered.Length);
 
@@ -579,7 +681,7 @@ namespace RoslynRules.Models
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var stepResults = await Task.WhenAll(step.Select(rule => rule.ExecuteAsync(context, parameter, cancellationToken))).ConfigureAwait(false);
+                var stepResults = await Task.WhenAll(step.Select(rule => rule.ExecuteAsync(context, input, cancellationToken))).ConfigureAwait(false);
                 for (var i = 0; i < step.Length; i++)
                     results[step[i].Id] = stepResults[i];
             }
@@ -598,10 +700,22 @@ namespace RoslynRules.Models
         /// <param name="bufferSize">Number of rules to evaluate per batch.</param>
         /// <param name="cancellationToken">Stops the run before the next step of each rule. Code that is already running is not interrupted.</param>
         /// <returns>IAsyncEnumerable of result arrays, one chunk per yield.</returns>
-        public async IAsyncEnumerable<RuleResult[]> ExecuteBufferedAsync(
-            RuleParameter parameter,
-            int bufferSize = 10,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public IAsyncEnumerable<RuleResult[]> ExecuteBufferedAsync(RuleParameter parameter, int bufferSize = 10, CancellationToken cancellationToken = default)
+            => RunBufferedAsync(parameter, bufferSize, cancellationToken);
+
+        /// <summary>
+        /// Executes rules in buffered chunks with several parameters.
+        /// Otherwise the same as <see cref="ExecuteBufferedAsync(RuleParameter, int, CancellationToken)"/>.
+        /// </summary>
+        /// <param name="parameters">The parameters with their values. Rules find them by name, so the order makes no difference.</param>
+        /// <param name="bufferSize">Number of rules to evaluate per batch.</param>
+        /// <param name="cancellationToken">Stops the run before the next step of a rule. Code that is already running is not interrupted.</param>
+        /// <returns>IAsyncEnumerable of result arrays, one chunk per yield.</returns>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public IAsyncEnumerable<RuleResult[]> ExecuteBufferedAsync(IEnumerable<RuleParameter> parameters, int bufferSize = 10, CancellationToken cancellationToken = default)
+            => RunBufferedAsync(RuleInput.From(parameters), bufferSize, cancellationToken);
+
+        private async IAsyncEnumerable<RuleResult[]> RunBufferedAsync(RuleInput input, int bufferSize, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             if (bufferSize < 1)
                 throw new ArgumentOutOfRangeException(nameof(bufferSize), bufferSize, "Buffer size must be at least 1.");
@@ -609,7 +723,7 @@ namespace RoslynRules.Models
             if (!IsActive)
                 yield break;
 
-            var plan = GetPlan(parameter);
+            var plan = GetPlan(input);
             var context = CreateContext(plan.UsesDependencies);
 
             // Only rules whose dependency has already run are placed in a chunk, so a dependent rule never
@@ -625,7 +739,7 @@ namespace RoslynRules.Models
                     .Take(bufferSize)
                     .ToArray();
 
-                yield return await Task.WhenAll(chunk.Select(rule => rule.ExecuteAsync(context, parameter, cancellationToken))).ConfigureAwait(false);
+                yield return await Task.WhenAll(chunk.Select(rule => rule.ExecuteAsync(context, input, cancellationToken))).ConfigureAwait(false);
 
                 remaining.RemoveAll(r => Array.IndexOf(chunk, r) >= 0);
             }

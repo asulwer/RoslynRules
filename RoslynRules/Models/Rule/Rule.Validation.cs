@@ -156,21 +156,30 @@ namespace RoslynRules.Models
         /// missing types, incorrect method signatures, missing using directives, etc.
         /// </summary>
         /// <param name="compiler">Expression compiler for the dry-run compilation.</param>
-        /// <param name="parameter">Parameter definition used for compilation. A rule takes exactly one parameter.</param>
+        /// <param name="parameter">Name and type of the parameter that the rule uses.</param>
         /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
         /// <exception cref="RuleCompilationException">Thrown if semantic errors are found in the Expression or Action.</exception>
         public void ValidateSemantics(ExpressionCompiler compiler, RuleParameter parameter, string[]? additionalNamespaces = null)
-        {
-            var paramNames = new[] { parameter.Name };
+            => ValidateSemantics(compiler, new[] { parameter }, additionalNamespaces);
 
+        /// <summary>
+        /// Performs semantic validation of a rule that uses several parameters.
+        /// </summary>
+        /// <param name="compiler">Expression compiler for the dry-run compilation.</param>
+        /// <param name="parameters">Names and types of the parameters that the rule can use.</param>
+        /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
+        /// <exception cref="RuleCompilationException">Thrown if semantic errors are found in the Expression or Action.</exception>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public void ValidateSemantics(ExpressionCompiler compiler, IEnumerable<RuleParameter> parameters, string[]? additionalNamespaces = null)
+            => ValidateSemantics(compiler, Execution.RuleInput.From(parameters).ToArray(), additionalNamespaces);
+
+        private void ValidateSemantics(ExpressionCompiler compiler, RuleParameter[] parameters, string[]? additionalNamespaces)
+        {
             if (!string.IsNullOrEmpty(Expression))
             {
                 try
                 {
-                    var delegateType = Compiler.AwaitUsage.Of(Expression).IsAsync
-                        ? BuildAsyncDelegateType(typeof(object), parameter)
-                        : BuildDelegateType(typeof(object), parameter);
-                    CompileDelegate(compiler, Expression, delegateType, paramNames, additionalNamespaces);
+                    CompileDelegate(compiler, Expression, typeof(object), parameters, additionalNamespaces);
                 }
                 catch (Exception ex)
                 {
@@ -183,10 +192,7 @@ namespace RoslynRules.Models
             {
                 try
                 {
-                    var delegateType = Compiler.AwaitUsage.Of(Action).IsAsync
-                        ? BuildAsyncDelegateType(typeof(void), parameter)
-                        : BuildDelegateType(typeof(void), parameter);
-                    CompileDelegate(compiler, Action, delegateType, paramNames, additionalNamespaces);
+                    CompileDelegate(compiler, Action, typeof(void), parameters, additionalNamespaces);
                 }
                 catch (Exception ex)
                 {
@@ -197,7 +203,7 @@ namespace RoslynRules.Models
 
             foreach (var child in ChildRules.Where(r => r.IsActive))
             {
-                child.ValidateSemantics(compiler, parameter, additionalNamespaces);
+                child.ValidateSemantics(compiler, parameters, additionalNamespaces);
             }
         }
 
@@ -223,6 +229,24 @@ namespace RoslynRules.Models
             var parameter = new RuleParameter(parameterName, parameterType);
 
             rule.ValidateSemantics(compiler, parameter, additionalNamespaces);
+        }
+
+        /// <summary>
+        /// Validates the semantic correctness of an expression string that uses several parameters, without
+        /// creating a Rule instance.
+        /// </summary>
+        /// <param name="expression">The C# expression to validate.</param>
+        /// <param name="parameters">Names and types of the parameters that the expression can use.</param>
+        /// <param name="additionalNamespaces">Extra namespaces for expression compilation.</param>
+        /// <exception cref="RuleCompilationException">Thrown if the expression has semantic errors.</exception>
+        /// <exception cref="ArgumentException">Thrown when the list is empty or has the same name twice.</exception>
+        public static void ValidateSemantics(string expression, IEnumerable<RuleParameter> parameters, string[]? additionalNamespaces = null)
+        {
+            if (string.IsNullOrWhiteSpace(expression))
+                throw new ArgumentException("Expression cannot be null or whitespace.", nameof(expression));
+
+            new Rule { Expression = expression, Description = "Semantic validation" }
+                .ValidateSemantics(new ExpressionCompiler(), parameters, additionalNamespaces);
         }
 
         /// <summary>

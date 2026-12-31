@@ -15,7 +15,7 @@ namespace RoslynRules.Models
         /// </summary>
         /// <exception cref="RuleCompilationException">Thrown when the text does not compile.</exception>
         internal static CompiledDelegate? CompileText(Rule rule, string text, Type returnType, Compiler.ExpressionCompiler compiler,
-            RuleParameter parameter, string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider)
+            RuleParameter[] parameters, string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider)
         {
             var isAction = returnType == typeof(void);
             if (isAction ? string.IsNullOrWhiteSpace(text) : string.IsNullOrEmpty(text))
@@ -23,11 +23,7 @@ namespace RoslynRules.Models
 
             try
             {
-                var delegateType = Compiler.AwaitUsage.Of(text).IsAsync
-                    ? BuildAsyncDelegateType(returnType, parameter)
-                    : BuildDelegateType(returnType, parameter);
-                return CompiledDelegateFactory.Wrap(
-                    CompileDelegate(compiler, text, delegateType, new[] { parameter.Name }, additionalNamespaces, referenceProvider));
+                return CompiledDelegateFactory.Wrap(CompileDelegate(compiler, text, returnType, parameters, additionalNamespaces, referenceProvider));
             }
             catch (Exception ex)
             {
@@ -37,49 +33,30 @@ namespace RoslynRules.Models
         }
 
         /// <summary>
-        /// Builds a single-parameter Func or Action delegate type.
-        /// A rule takes exactly one parameter; wrap multiple values in a struct/class.
+        /// Compiles code into a delegate that takes the value of the parameter, or an array with all values when
+        /// there are several parameters.
         /// </summary>
         /// <example>
-        /// Value return: Func&lt;Customer, bool&gt;
-        /// Void return:  Action&lt;Customer&gt;
+        /// Value return: Func&lt;Customer, bool&gt;, or Func&lt;Customer, Task&lt;bool&gt;&gt; for async code.
+        /// Void return:  Action&lt;Customer&gt;, or Func&lt;Customer, Task&gt; for async code.
+        /// Several parameters: the same with object[] instead of Customer.
         /// </example>
         [RequiresUnreferencedCode("RoslynRules builds delegate types via MakeGenericType which trimming may strip.")]
-        private static Type BuildDelegateType(Type returnType, RuleParameter parameter)
+        private static Delegate CompileDelegate(Compiler.ExpressionCompiler compiler, string text, Type returnType, RuleParameter[] parameters,
+            string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
-            var paramType = parameter.Type;
+            var listTypes = parameters.Length > 1 ? Array.ConvertAll(parameters, p => p.Type) : null;
+            var inputType = listTypes is null ? parameters[0].Type : typeof(object[]);
 
-            return returnType == typeof(void)
-                ? typeof(Action<>).MakeGenericType(paramType)
-                : typeof(Func<,>).MakeGenericType(paramType, returnType);
-        }
+            Type delegateType;
+            if (Compiler.AwaitUsage.Of(text).IsAsync)
+                delegateType = typeof(Func<,>).MakeGenericType(inputType, returnType == typeof(void) ? typeof(Task) : typeof(Task<>).MakeGenericType(returnType));
+            else
+                delegateType = returnType == typeof(void)
+                    ? typeof(Action<>).MakeGenericType(inputType)
+                    : typeof(Func<,>).MakeGenericType(inputType, returnType);
 
-        /// <summary>
-        /// Builds a single-parameter async delegate type returning Task&lt;TReturn&gt; or Task.
-        /// A rule takes exactly one parameter; wrap multiple values in a struct/class.
-        /// </summary>
-        /// <param name="returnType">The result type (not Task, the inner type).</param>
-        /// <param name="parameter">The single parameter definition.</param>
-        /// <returns>Func&lt;TParam, Task&lt;TReturn&gt;&gt; or Func&lt;TParam, Task&gt;.</returns>
-        [RequiresUnreferencedCode("RoslynRules builds async delegate types via MakeGenericType which trimming may strip.")]
-        private static Type BuildAsyncDelegateType(Type returnType, RuleParameter parameter)
-        {
-            var paramType = parameter.Type;
-
-            if (returnType == typeof(void))
-                return typeof(Func<,>).MakeGenericType(paramType, typeof(Task));
-
-            var taskType = typeof(Task<>).MakeGenericType(returnType);
-            return typeof(Func<,>).MakeGenericType(paramType, taskType);
-        }
-
-        /// <summary>
-        /// Invokes the compiler via reflection to create a typed delegate.
-        /// </summary>
-        [RequiresUnreferencedCode("RoslynRules invokes the compiler via reflection (GetMethod, MakeGenericMethod). This code may not work correctly with trimming or AOT.")]
-        private static Delegate CompileDelegate(Compiler.ExpressionCompiler compiler, string expression, Type delegateType, string[] paramNames, string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider = null)
-        {
-            return compiler.Compile(delegateType, expression, paramNames, additionalNamespaces, referenceProvider);
+            return compiler.Compile(delegateType, text, Array.ConvertAll(parameters, p => p.Name), additionalNamespaces, referenceProvider, listTypes);
         }
     }
 }

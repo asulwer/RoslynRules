@@ -65,16 +65,16 @@ Independent rules run on thread pool. No manual Task creation.
 
 Typical 100-rule workflow: ~50KB compiled, executes in microseconds.
 
-## One Parameter per Rule
+## One or Several Parameters
 
-A rule takes exactly one parameter, and it is invoked through a typed delegate directly —
-no `DynamicInvoke`, no object-array allocation per call. When a rule needs several values,
-wrap them in a struct or class and reference its members in the expression:
+A single parameter is passed to a rule directly, without allocating memory for it. With a list, the values are looked up by
+name for each rule that runs. For simple rules that takes roughly 20% longer, and about 100 bytes per rule. If that matters, put
+the values into one class:
 
 ```csharp
-// One parameter: the wrapper holds every input
-public record CustomerInput(int Age, bool IsActive, string Name);
-var rule = new Rule { Expression = "input.Age >= 18 && input.IsActive" };
+// One parameter holds every input
+public record OrderInput(decimal Price, int Quantity);
+var rule = new Rule { Expression = "input.Price > 0 && input.Quantity > 0" };
 ```
 
 ## See Also

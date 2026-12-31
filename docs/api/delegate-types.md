@@ -9,9 +9,8 @@ nav_order: 7
 
 # Delegate Types
 
-RoslynRules takes **exactly one input parameter** per expression or action. That single
-parameter is invoked through a fast, strongly-typed delegate. To pass several inputs — or to
-return several values — wrap them in a struct or class.
+Expressions and actions are called through fast, strongly-typed delegates. To return several values, use
+a struct or class.
 
 ---
 
@@ -25,14 +24,11 @@ return several values — wrap them in a struct or class.
 | **Async Expression** | `Func<TParam, Task<bool>>` | `Func<Customer, Task<bool>>` |
 | **Async Action** | `Func<TParam, Task>` | `Func<Customer, Task>` |
 
-To combine multiple inputs, wrap them in one type and reference its members in the
-expression:
+With [several parameters](ruleparameter.md#several-parameters), `TParam` is `object[]`, and the generated code turns the
+values back into their own types. Expressions don't notice the difference:
 
 ```csharp
-public record Order(Customer Customer, decimal Amount);
-
-// Expression over the single wrapper parameter
-"order.Customer.IsActive && order.Amount > 0"
+"customer.IsActive && amount > 0"
 ```
 
 ---

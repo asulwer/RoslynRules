@@ -9,7 +9,7 @@ namespace RoslynRules.Models
     /// <summary>
     /// Wraps a typed compiled delegate and provides fast invocation from RuleParameter values.
     /// Eliminates the need for slow DynamicInvoke by extracting parameter values and calling directly.
-    /// Supports exactly one input parameter.
+    /// The input is the value of one parameter, or an array with the values of several.
     /// </summary>
     internal abstract class CompiledDelegate
     {
@@ -148,7 +148,7 @@ namespace RoslynRules.Models
 
     /// <summary>
     /// AOT-safe compiled delegate backed by a pre-built invoker function. The invoker receives the
-    /// execution engine's parameter value (a rule takes exactly one parameter) and returns the
+    /// execution engine's parameter value, or an array with several, and returns the
     /// result. Unlike <see cref="CompiledFunc{TParam,TReturn}"/>, both construction and invocation
     /// require no reflection, so this is safe under Native AOT. The RoslynRules source generator
     /// emits the invoker with an explicit cast.
@@ -209,15 +209,12 @@ namespace RoslynRules.Models
 
     /// <summary>
     /// Factory that creates the appropriate CompiledDelegate wrapper from a raw Delegate.
-    /// Supports single and multiple input parameters.
     /// Automatically detects async delegates (returning Task or Task&lt;T>) and wraps accordingly.
     /// </summary>
     internal static class CompiledDelegateFactory
     {
         /// <summary>
         /// Wraps a raw Delegate in a typed CompiledDelegate for fast invocation.
-        /// Supports single and multi-parameter delegates.
-        /// For multi-parameter delegates, uses DynamicInvoke (slower but necessary).
         /// Detects async signatures (Task/Task&lt;T> return types) automatically.
         /// </summary>
         /// <param name="del">The raw compiled delegate.</param>
@@ -230,11 +227,10 @@ namespace RoslynRules.Models
             var parameters = invoke.GetParameters();
             var returnType = invoke.ReturnType;
 
-            // A rule takes exactly one parameter; wrap multiple values in a struct/class.
+            // Several parameters arrive in one array.
             if (parameters.Length != 1)
                 throw new NotSupportedException(
-                    $"Rules take exactly one parameter, but the compiled delegate has {parameters.Length}. " +
-                    "Wrap multiple values in a struct or class and pass that single object.");
+                    $"The code of a rule takes one value or one array, but the compiled delegate has {parameters.Length} parameters.");
 
             var paramType = parameters[0].ParameterType;
 

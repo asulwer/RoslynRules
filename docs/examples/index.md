@@ -15,7 +15,7 @@ Quick-reference code snippets for common scenarios.
 - [Basic Boolean Rule](#basic-boolean-rule)
 - [Rule with Action](#rule-with-action)
 - [Parent with Child Rules](#parent-with-child-rules)
-- [Wrapping Multiple Values](#wrapping-multiple-values)
+- [Several Parameters](#several-parameters)
 - [Async Rule](#async-rule)
 - [Returning Values](#returning-values)
 - [Workflow with Multiple Rules](#workflow-with-multiple-rules)
@@ -94,11 +94,32 @@ parent.ChildRules.Add(child1);
 parent.ChildRules.Add(child2);
 ```
 
-## Wrapping Multiple Values
+## Several Parameters
 
-A rule takes **exactly one** parameter. When a rule needs several values, wrap them in a
-struct or class and pass one `RuleParameter` of that type; the expression references the
-wrapper's members.
+Pass a list, and use each parameter by its name:
+
+```csharp
+var rule = new Rule
+{
+    Description = "Price check",
+    Expression = "price > 0 && quantity > 0"
+};
+
+RuleParameter[] parameters =
+[
+    new("price", typeof(decimal), 9.99m),
+    new("quantity", typeof(int), 5)
+];
+
+var workflow = new Workflow { Rules = { rule } };
+var result = workflow.Execute(parameters).First();
+// result.Success = true
+```
+
+### One class with several values
+
+Or put the values into a struct or class and pass one `RuleParameter` of that type; the expression references the
+members.
 
 ```csharp
 public record Order(decimal Price, int Quantity);
@@ -119,7 +140,7 @@ var result = workflow.Execute(parameter).First();
 // result.Success = true
 ```
 
-**Member names in expressions** match the wrapper's members exactly:
+**Member names in expressions** match the members of the class exactly:
 
 ```csharp
 public record Pair(int X, int Y);
@@ -207,7 +228,7 @@ var results = workflow.ExecuteParallel(parameter);
 
 ## Dependency Chaining
 
-Chain rules with `DependsOnRuleId` so each upstream rule's `Action` mutates the shared parameter object and downstream rules read those mutated properties. Compiled expressions can only reference the parameter — there is no `context` variable inside expression strings.
+Chain rules with `DependsOnRuleId` so each upstream rule's `Action` mutates the shared parameter object and downstream rules read those mutated properties. Compiled expressions can only reference the parameters — there is no `context` variable inside expression strings.
 
 ```csharp
 var authId = Guid.NewGuid();

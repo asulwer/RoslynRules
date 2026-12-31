@@ -35,7 +35,8 @@ Fired before a rule executes. Allows cancellation and provides access to the rul
 | Property | Type | Description |
 |----------|------|-------------|
 | `Rule` | `Rule` | The rule about to execute (read-only) |
-| `Parameter` | `RuleParameter` | The single parameter passed to the rule (read-only) |
+| `Parameter` | `RuleParameter` | The parameter passed to the rule; the first one when there are several (read-only) |
+| `Parameters` | `IReadOnlyList<RuleParameter>` | All parameters passed to the rule (read-only) |
 | `Cancel` | `bool` | When `true`, skips rule execution and returns a `RuleResult` with `Success = true` |
 | `CancelReason` | `string?` | Optional reason logged when cancellation occurs |
 
@@ -43,9 +44,10 @@ Fired before a rule executes. Allows cancellation and provides access to the rul
 
 ```csharp
 public RuleExecutingEventArgs(Rule rule, RuleParameter parameter)
+public RuleExecutingEventArgs(Rule rule, IEnumerable<RuleParameter> parameters)
 ```
 
-Throws `ArgumentNullException` if `rule` or `parameter` is null.
+Throws `ArgumentNullException` if an argument is null, and `ArgumentException` if the list is empty.
 
 ---
 

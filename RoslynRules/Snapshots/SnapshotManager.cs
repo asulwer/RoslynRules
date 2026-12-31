@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace RoslynRules.Snapshots;
@@ -37,6 +38,20 @@ public static class SnapshotManager
     }
 
     /// <summary>
+    /// Compiles a workflow whose rules use several parameters and creates a snapshot of it.
+    /// JIT ONLY: requires Roslyn compilation.
+    /// </summary>
+    public static WorkflowSnapshot CompileAndSnapshot(
+        Models.Workflow workflow,
+        IEnumerable<Models.RuleParameter> parameters,
+        string[]? additionalNamespaces = null,
+        Compiler.AssemblyReferenceProvider? referenceProvider = null)
+    {
+        workflow.Compile(parameters, additionalNamespaces, referenceProvider);
+        return CreateSnapshot(workflow);
+    }
+
+    /// <summary>
     /// Saves a snapshot using the provided serializer.
     /// AOT SAFE: no compilation required.
     /// </summary>
@@ -67,7 +82,7 @@ public static class SnapshotManager
 
     /// <summary>
     /// Restores a workflow from a snapshot. It is compiled on its first run, or by calling
-    /// <see cref="Models.Workflow.Compile"/>. Under AOT, call <see cref="Models.Workflow.BindCompiled"/> first.
+    /// one of the <c>Compile</c> methods. Under AOT, call <see cref="Models.Workflow.BindCompiled"/> first.
     /// AOT SAFE: rule Ids are preserved, so build-time compiled rules can be bound to it.
     /// </summary>
     public static Models.Workflow RestoreWorkflow(WorkflowSnapshot snapshot)
@@ -87,6 +102,21 @@ public static class SnapshotManager
     {
         var workflow = snapshot.ToWorkflow();
         workflow.Compile(parameter, additionalNamespaces, referenceProvider);
+        return workflow;
+    }
+
+    /// <summary>
+    /// Restores and compiles a workflow whose rules use several parameters.
+    /// JIT ONLY: requires Roslyn compilation.
+    /// </summary>
+    public static Models.Workflow RestoreAndCompile(
+        WorkflowSnapshot snapshot,
+        IEnumerable<Models.RuleParameter> parameters,
+        string[]? additionalNamespaces = null,
+        Compiler.AssemblyReferenceProvider? referenceProvider = null)
+    {
+        var workflow = snapshot.ToWorkflow();
+        workflow.Compile(parameters, additionalNamespaces, referenceProvider);
         return workflow;
     }
 }

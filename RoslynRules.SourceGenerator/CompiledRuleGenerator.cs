@@ -113,8 +113,7 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                 continue;
 
             var id = attr.ConstructorArguments[0].Value as string;
-            var paramName = attr.ConstructorArguments[1].Value as string;
-            var paramType = attr.ConstructorArguments[2].Value as ITypeSymbol;
+            var parameters = ReadParameters(attr.ConstructorArguments[1], attr.ConstructorArguments[2]);
             var expression = attr.ConstructorArguments[3].Value as string;
 
             string? action = null;
@@ -122,15 +121,25 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                 if (na.Key == "Action")
                     action = na.Value.Value as string;
 
-            if (string.IsNullOrWhiteSpace(paramName) || paramType is null)
-                continue;
-
-            var fqn = paramType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-            builder.Add(new RuleModel(id ?? "", paramName!, fqn, NullIfBlank(expression), NullIfBlank(action), "assembly [CompiledRule]"));
+            builder.Add(new RuleModel(id ?? "", parameters, NullIfBlank(expression), NullIfBlank(action), "assembly [CompiledRule]"));
         }
 
         return builder.ToImmutable();
+    }
+
+    /// <summary>
+    /// Reads one name and type, or a list of each. A missing one becomes empty, which is reported later.
+    /// </summary>
+    private static ParameterList ReadParameters(TypedConstant names, TypedConstant types)
+    {
+        static TypedConstant[] Items(TypedConstant value) => value.Kind != TypedConstantKind.Array ? new[] { value }
+            : value.IsNull ? Array.Empty<TypedConstant>() : value.Values.ToArray();
+
+        var name = Items(names);
+        var type = Items(types);
+        return new ParameterList(Enumerable.Range(0, Math.Max(name.Length, type.Length)).Select(i => new ParameterModel(
+            i < name.Length ? name[i].Value as string ?? "" : "",
+            i < type.Length ? (type[i].Value as ITypeSymbol)?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? "" : "")));
     }
 
     // ==================== Front-end B: [Rule] partial methods ====================
@@ -140,8 +149,8 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         if (ctx.TargetSymbol is not IMethodSymbol method)
             return null;
 
-        // Must be a static partial method with exactly one parameter, returning bool or Task<bool>.
-        if (!method.IsStatic || !method.IsPartialDefinition || method.Parameters.Length != 1)
+        // Must be a static partial method with parameters, returning bool or Task<bool>.
+        if (!method.IsStatic || !method.IsPartialDefinition || method.Parameters.Length == 0 || method.Parameters.Any(p => p.RefKind != RefKind.None))
             return null;
 
         var ret = method.ReturnType;
@@ -168,12 +177,12 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(expression))
             return null;
 
-        var param = method.Parameters[0];
-        var paramFqn = param.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var parameters = new ParameterList(method.Parameters.Select(p =>
+            new ParameterModel(p.Name, p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
 
         var containing = method.ContainingType;
         var model = new RuleModel(
-            id!, param.Name, paramFqn, expression, NullIfBlank(action), "partial [Rule]",
+            id!, parameters, expression, NullIfBlank(action), "partial [Rule]",
             containing.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), isTaskBool);
 
         var ns = containing.ContainingNamespace is { IsGlobalNamespace: false } n
@@ -224,12 +233,12 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
                 var r = m.Model;
                 var usage = AwaitUsage.Of(r.Expression);
                 var body = usage.IsAsync ? $"await global::RoslynRules.Generated.RuleResultValue.Of({r.Expression})" : $"({r.Expression})";
-                sb.AppendLine($"{indent}    {m.Accessibility} static {(usage.IsAsync ? "async " : "")}partial {m.ReturnTypeFqn} {m.MethodName}({r.ParameterTypeFqn} {r.ParameterName}) => {body};");
+                sb.AppendLine($"{indent}    {m.Accessibility} static {(usage.IsAsync ? "async " : "")}partial {m.ReturnTypeFqn} {m.MethodName}({string.Join(", ", r.Parameters.Items.Select(p => $"{p.TypeFqn} {p.Name}"))}) => {body};");
 
                 // The provider calls this code, which is here so that the rule can use the members of the class.
                 if (Guid.TryParse(r.Id, out var id) && seen.Add(id.ToString("D")))
                 {
-                    var call = $"{m.MethodName}(({r.ParameterTypeFqn})__value!)";
+                    var call = $"{m.MethodName}({string.Join(", ", r.Parameters.Items.Select((_, i) => r.Parameters.Read(i)))})";
                     AppendThunks(sb, r with { Id = id.ToString("D") }, indent + "    ",
                         expression: m.ReturnsTask ? $"(object?)await {call}" : $"(object?){call}", isExpressionAsync: m.ReturnsTask);
                 }
@@ -266,34 +275,55 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         if (!file.TryGetValue("rules", out var rulesObj) || rulesObj is not List<object?> rules)
             return Unreadable("it has no list called 'rules'");
 
-        // Workflow-level parameter schema: { "name": "...", "type": "Ns.Type" }.
-        string paramName = "p";
-        string paramType = "global::System.Object";
-        if (file.TryGetValue("parameter", out var pObj) && pObj is Dictionary<string, object?> p)
+        // Workflow-level parameter schema: "parameter": { "name": "...", "type": "Ns.Type" }, or a list of
+        // those called "parameters".
+        ParameterList parameters;
+        if (file.TryGetValue("parameters", out var listObj) && listObj is not null)
         {
-            paramName = Text(p, "name") ?? paramName;
-            paramType = Text(p, "type") is { } type ? Globalize(type) : paramType;
+            if (listObj is not List<object?> { Count: > 0 } list)
+                return Unreadable("'parameters' is not a list with at least one parameter");
+            if (file.TryGetValue("parameter", out var other) && other is not null)
+                return Unreadable("it has both 'parameter' and 'parameters'");
+
+            parameters = new ParameterList(list.Select(item => item is Dictionary<string, object?> p
+                ? new ParameterModel(Text(p, "name") ?? "", Text(p, "type") is { } type ? Globalize(type) : "")
+                : new ParameterModel("", "")));
+            if (!IsValid(parameters))
+                return Unreadable("each of the 'parameters' needs a name and a type, and different names");
+        }
+        else
+        {
+            var p = file.TryGetValue("parameter", out var pObj) ? pObj as Dictionary<string, object?> : null;
+            parameters = new ParameterList(new[]
+            {
+                new ParameterModel(p is null ? "p" : Text(p, "name") ?? "p",
+                    p is not null && Text(p, "type") is { } type ? Globalize(type) : "global::System.Object")
+            });
         }
 
         var builder = ImmutableArray.CreateBuilder<RuleModel>();
-        AddJsonRules(builder, rules, paramName, paramType, $"json '{System.IO.Path.GetFileName(text.Path)}'");
+        AddJsonRules(builder, rules, parameters, $"json '{System.IO.Path.GetFileName(text.Path)}'");
         return new JsonRules(text.Path, builder.ToImmutable(), null);
     }
 
-    private static void AddJsonRules(ImmutableArray<RuleModel>.Builder builder, List<object?> rules, string paramName, string paramType, string origin)
+    private static void AddJsonRules(ImmutableArray<RuleModel>.Builder builder, List<object?> rules, ParameterList parameters, string origin)
     {
         foreach (var rule in rules.OfType<Dictionary<string, object?>>())
         {
             var children = rule.TryGetValue("childRules", out var c) ? c as List<object?> : null;
-            var model = new RuleModel(Text(rule, "id") ?? "", paramName, paramType, Text(rule, "expression"), Text(rule, "action"), origin);
+            var model = new RuleModel(Text(rule, "id") ?? "", parameters, Text(rule, "expression"), Text(rule, "action"), origin);
 
             // A rule can have no code of its own when it only groups child rules.
             if (model.Expression is not null || model.Action is not null || children is not { Count: > 0 })
                 builder.Add(model);
             if (children is not null)
-                AddJsonRules(builder, children, paramName, paramType, origin);
+                AddJsonRules(builder, children, parameters, origin);
         }
     }
+
+    private static bool IsValid(ParameterList parameters) => parameters.Items.Length > 0 &&
+        parameters.Items.All(p => !string.IsNullOrWhiteSpace(p.Name) && p.TypeFqn.Length > 0) &&
+        parameters.Items.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() == parameters.Items.Length;
 
     private static string? Text(Dictionary<string, object?> obj, string name) =>
         obj.TryGetValue(name, out var value) ? NullIfBlank(value as string) : null;
@@ -323,6 +353,11 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             if (r.Expression is null && r.Action is null)
             {
                 spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.NothingToCompile, Location.None, norm, r.Origin));
+                continue;
+            }
+            if (!IsValid(r.Parameters))
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidParameters, Location.None, norm, r.Origin));
                 continue;
             }
             emitted.Add(r with { Id = norm });
@@ -374,14 +409,14 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
     private static void AppendThunks(StringBuilder sb, RuleModel r, string indent, string expression, bool isExpressionAsync)
     {
         var key = Key(r.Id);
-        var parameter = $"var {r.ParameterName} = ({r.ParameterTypeFqn})__value!;";
+        var parameters = string.Join(" ", r.Parameters.Items.Select((p, i) => $"var {p.Name} = {r.Parameters.Read(i)};"));
         var visibility = r.CodeClass is null ? "public" : "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)] internal";
 
         if (r.Expression is not null)
         {
             sb.AppendLine($"{indent}{visibility} static {(isExpressionAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Expr_{key}(object? __value)");
             // In a partial class this only calls the method, which can have the same name as the parameter.
-            sb.AppendLine($"{indent}{{ {(r.CodeClass is null ? parameter + " " : "")}return {expression}; }}");
+            sb.AppendLine($"{indent}{{ {(r.CodeClass is null ? parameters + " " : "")}return {expression}; }}");
         }
 
         if (r.Action is not null)
@@ -389,7 +424,7 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             var usage = AwaitUsage.Of(r.Action);
             var statement = usage.IsAsync && !usage.HasOwnAwait ? $"await ({r.Action});" : $"{r.Action};";
             sb.AppendLine($"{indent}{visibility} static {(usage.IsAsync ? "async global::System.Threading.Tasks.Task<object?>" : "object?")} Act_{key}(object? __value)");
-            sb.AppendLine($"{indent}{{ {parameter} {statement} return (object?)null; }}");
+            sb.AppendLine($"{indent}{{ {parameters} {statement} return (object?)null; }}");
         }
     }
 
@@ -400,7 +435,8 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
         sb.AppendLine($"                case \"{r.Id}\":");
         sb.AppendLine("                    binding = new global::RoslynRules.Aot.CompiledRuleBinding");
         sb.AppendLine("                    {");
-        sb.AppendLine($"                        Parameter = new global::RoslynRules.Models.RuleParameter(\"{r.ParameterName}\", typeof({r.ParameterTypeFqn})),");
+        var parameters = string.Join(", ", r.Parameters.Items.Select(p => $"new global::RoslynRules.Models.RuleParameter(\"{p.Name}\", typeof({p.TypeFqn}))"));
+        sb.AppendLine($"                        {(r.Parameters.IsList ? $"Parameters = new[] {{ {parameters} }}" : $"Parameter = {parameters}")},");
 
         // The texts let the workflow notice that a rule was edited after the build.
         if (r.Expression is not null)

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Workflows accept several parameters.** Every method that takes a `RuleParameter` also takes a list, for example `workflow.Execute([customer, total])` for the rule `customer.Age >= 18 && total > 100`. Parameters are found by name, in any order, and there is no limit of 16. Passing one parameter works as before
+- `RuleExecutingEventArgs.Parameters` has all parameters. `Parameter` is the first one
+- `RuleTest.WithInput` can be called once for each parameter. A second call with another name replaced the first
+- The source generator supports several parameters in attributes, partial methods and JSON files, and reports invalid ones (`RR0005`)
+
+### Changed
+
+- Your own `IRuleEngine` keeps working without changes, but accepts only one parameter until you add the methods with a list
+- `Execute(null)` and `Compile(null)` with the word `null` no longer compile, because it can now mean a parameter or a list
+
 ## [2026.12.23-3] - 2026-12-23
 
 ### Removed

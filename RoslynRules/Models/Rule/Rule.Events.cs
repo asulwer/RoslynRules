@@ -17,12 +17,12 @@ namespace RoslynRules.Models
         /// </summary>
         public event EventHandler<RuleExecutedEventArgs>? OnRuleExecuted;
 
-        internal RuleExecutingEventArgs? RaiseExecuting(RuleParameter parameter)
+        internal RuleExecutingEventArgs? RaiseExecuting(Execution.RuleInput input)
         {
             if (OnRuleExecuting is not { } handler)
                 return null;
 
-            var args = new RuleExecutingEventArgs(this, parameter);
+            var args = new RuleExecutingEventArgs(this, input.ToArray());
             handler(this, args);
             return args;
         }

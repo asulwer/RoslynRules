@@ -25,8 +25,8 @@ High-performance .NET rules engine with Roslyn compilation, typed delegates, and
   </thead>
   <tbody>
     <tr><td><strong>Roslyn Compilation</strong></td><td>Expressions compile to IL once, execute as native code</td></tr>
-    <tr><td><strong>Typed Delegates</strong></td><td>Each rule takes one parameter and invokes <code>Func&lt;T,R&gt;</code> directly — no <code>DynamicInvoke</code> overhead</td></tr>
-    <tr><td><strong>Single Parameter</strong></td><td>One input, one output — no array allocation per call</td></tr>
+    <tr><td><strong>Typed Delegates</strong></td><td>Rules are typed delegates that are called directly — no <code>DynamicInvoke</code> overhead</td></tr>
+    <tr><td><strong>One or Many Parameters</strong></td><td>One parameter is passed without extra memory; a list can have any length</td></tr>
     <tr><td><strong>Compiled Versions</strong></td><td>Runs use an unchangeable compiled version — edit rules at any time, zero thread contention</td></tr>
     <tr><td><strong>Parallel Execution</strong></td><td><code>Parallel.For</code> for independent rule evaluation</td></tr>
   </tbody>
