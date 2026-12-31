@@ -173,6 +173,7 @@ generated code, so it must return a task. The runtime compiler starts it without
 | `RR0003` | Error: a JSON definition file can't be read, so none of its rules are compiled. |
 | `RR0004` | A rule has no expression, action or child rules, and was skipped. |
 | `RR0005` | Error: the parameters of a rule don't each have a name and a type, or a name is used twice. |
+| `RR0006` | Error: an expression [changes a value](api/rule.md#expressions-decide-actions-change), which only an action can do. |
 
 ## Publishing with Native AOT
 

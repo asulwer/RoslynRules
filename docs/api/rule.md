@@ -34,8 +34,8 @@ public sealed class Rule
 | `Id` | `Guid` | Unique identifier (auto-generated on construction) |
 | `Description` | `string` | Human-readable purpose |
 | `IsActive` | `bool` | When `false`, the rule and its child rules do not run (default: `true`) |
-| `Expression` | `string` | C# boolean expression evaluated during execution |
-| `Action` | `string` | C# expression executed when rule succeeds |
+| `Expression` | `string` | C# boolean expression that decides whether the rule succeeds. It [can't change values](#expressions-decide-actions-change) |
+| `Action` | `string` | C# code that runs when the expression is true, for changing values |
 | `Priority` | `int` | Execution priority — higher values execute first (default: `0`) |
 | `Timeout` | `TimeSpan?` | Per-rule execution timeout (`null` = no timeout) |
 | `CacheDuration` | `TimeSpan?` | Result caching duration (`null` = disabled) |
@@ -52,6 +52,32 @@ public sealed class Rule
 
 ---
 
+## Expressions Decide, Actions Change
+
+An expression only decides whether a rule succeeds. Changing a value is what the action is for:
+
+```csharp
+var rule = new Rule
+{
+    Expression = "customer.Orders > 10",
+    Action = "customer.IsVip = true"
+};
+```
+
+An expression that assigns to something (`=`, `+=`, `++`, `--`, or a `ref` or `out` argument) is refused by `Validate()`, when the
+rule is compiled, and by the [source generator](../aot.md). This also finds a missing `=`: `customer.IsVip = true` instead of
+`customer.IsVip == true` would make every customer a VIP, and the rule would always succeed.
+
+These are allowed, because they don't change your data:
+
+- filling a new object: `customer.Location == new Point { X = 1 }`
+- variables that the expression declares itself: `int.TryParse(customer.AgeText, out var age) && age >= 18`
+
+RoslynRules can't see what a method does. Don't call methods that change something from an expression, such as
+`customer.Tags.Remove("new")`.
+
+---
+
 ## Methods
 
 ### `Validate(IEnumerable<Guid>? availableRuleIds)`
@@ -62,6 +88,7 @@ Checks rule structure and expression syntax before compilation. Throws on errors
 rule.Validate(); // Throws:
                    // - RuleValidationException: empty rule
                    // - SyntaxErrorException: invalid C# syntax
+                   // - RuleValidationException: the expression changes a value
 ```
 
 **Parameters:**

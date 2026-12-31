@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Expressions can't change values.** An expression that assigns to something (`=`, `+=`, `++`, `--`, `ref` or `out`) is refused by `Validate()`, when it is compiled and by the source generator (`RR0006`). Move the change to the action. This also finds a missing `=`, as in `customer.IsVip = true`, which changed the customer and always succeeded. Filling new objects and variables declared in the expression are still allowed
+
 ## [2026.12.31] - 2026-12-31
 
 ### Added

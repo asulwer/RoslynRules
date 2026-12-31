@@ -96,6 +96,14 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor ExpressionChangesValue = new(
+        id: "RR0006",
+        title: "Rule expression changes a value",
+        messageFormat: "The expression of rule '{0}' ({1}) changes a value: '{2}'. Use == to compare, or move the change to the action.",
+        category: "RoslynRules.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor NothingToCompile = new(
         id: "RR0004",
         title: "Rule has nothing to compile",

@@ -38,6 +38,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Shared with the runtime compiler, so that both refuse the same rules. -->
+    <Compile Include="..\RoslynRules\Compiler\ExpressionChange.cs" Link="ExpressionChange.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
     <!-- NuGet imports a file with the name of the package from these folders. -->
     <None Include="RoslynRules.SourceGenerator.props" Pack="true" PackagePath="build;buildTransitive" />

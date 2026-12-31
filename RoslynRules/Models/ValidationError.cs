@@ -57,6 +57,8 @@ namespace RoslynRules.Models
         /// <summary>Dependency rule does not exist or is inactive.</summary>
         MissingDependency,
         /// <summary>Generic validation failure.</summary>
-        General
+        General,
+        /// <summary>An expression assigns to something. Only an action can do that.</summary>
+        ExpressionChangesValue
     }
 }

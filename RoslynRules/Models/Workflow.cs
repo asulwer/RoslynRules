@@ -201,6 +201,7 @@ namespace RoslynRules.Models
                     case ValidationErrorType.DuplicateRuleId:
                         throw new DuplicateRuleIdException(errors.Where(e => e.ErrorType == ValidationErrorType.DuplicateRuleId).Select(e => e.EntityId!.Value).ToArray());
                     case ValidationErrorType.MissingDependency:
+                    case ValidationErrorType.ExpressionChangesValue:
                         throw new RuleValidationException(first.Message);
                     case ValidationErrorType.SyntaxError:
                         throw new SyntaxErrorException("", new[] { first.Message });

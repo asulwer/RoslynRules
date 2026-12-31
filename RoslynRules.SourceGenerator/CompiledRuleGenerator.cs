@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
+using RoslynRules.Compiler;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -358,6 +359,11 @@ public sealed class CompiledRuleGenerator : IIncrementalGenerator
             if (!IsValid(r.Parameters))
             {
                 spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidParameters, Location.None, norm, r.Origin));
+                continue;
+            }
+            if (ExpressionChange.Find(r.Expression) is { } change)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.ExpressionChangesValue, Location.None, norm, r.Origin, change));
                 continue;
             }
             emitted.Add(r with { Id = norm });

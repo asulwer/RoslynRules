@@ -289,6 +289,29 @@ namespace RoslynRules.Tests.Aot
                 .Diagnostics.Should().ContainSingle().Which.Id.Should().Be("RR0005");
 
         [Fact]
+        public void ExpressionThatChangesAValue_IsReportedForEveryKindOfDeclaration()
+        {
+            var code = Declare(Id1, "(o.Total = 5) > 1", action: "o.Total = 5") + $$"""
+                namespace Shop.Rules
+                {
+                    [RoslynRules.Generated.RoslynRulesClass]
+                    public static partial class Checks
+                    {
+                        [RoslynRules.Generated.Rule("{{Id2}}", "o.Total++ > 1")]
+                        public static partial bool IsLarge(Order o);
+                    }
+                }
+
+                """;
+            var diagnostics = Generate(code, $$"""
+                { "parameter": { "name": "o", "type": "Shop.Order" }, "rules": [ { "id": "{{Id3}}", "expression": "(o.Note = \"\") == \"\"" } ] }
+                """).Diagnostics;
+
+            diagnostics.Should().HaveCount(3).And.OnlyContain(d => d.Id == "RR0006" && d.Severity == DiagnosticSeverity.Error);
+            diagnostics.Select(d => d.GetMessage()).Should().Contain(m => m.Contains("'o.Total = 5'")).And.Contain(m => m.Contains("'o.Total++'"));
+        }
+
+        [Fact]
         public void Attribute_WithoutCode_IsReported()
             => Generate(Declare(Id1, " ")).Diagnostics.Should().ContainSingle().Which.Id.Should().Be("RR0004");
     }

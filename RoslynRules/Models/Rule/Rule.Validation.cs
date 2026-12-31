@@ -15,7 +15,7 @@ namespace RoslynRules.Models
         /// <summary>
         /// Validates the rule structure and expression syntax before compilation.
         /// Checks that the rule has valid content, that expressions are syntactically
-        /// correct C#, and that child rules are valid.
+        /// correct C# and don't assign to anything, and that child rules are valid.
         /// <br/><br/>
         /// <b>Note:</b> This method only validates <i>syntax</i>, not semantics.
         /// Undefined variables or missing types will pass syntax validation but fail
@@ -36,6 +36,8 @@ namespace RoslynRules.Models
             if (!string.IsNullOrEmpty(Expression))
             {
                 ValidateExpressionSyntax(Expression, mustReturnBool: true);
+                if (ExpressionChange.Find(Expression) is { } change)
+                    throw new RuleValidationException(ChangesValue(change));
             }
 
             // 4. Validate Action syntax if present.
@@ -62,6 +64,9 @@ namespace RoslynRules.Models
             }
         }
 
+        private string ChangesValue(string change) =>
+            $"The Expression of rule '{Description}' (Id: {Id}) changes a value: '{change}'. {ExpressionChange.Advice}";
+
         /// <summary>
         /// Validates the rule and all child rules, returning all errors found.
         /// Does not throw — returns an empty array if validation succeeds.
@@ -83,6 +88,8 @@ namespace RoslynRules.Models
             if (!string.IsNullOrEmpty(Expression))
             {
                 ValidateExpressionSyntax(Expression, mustReturnBool: true, errors);
+                if (ExpressionChange.Find(Expression) is { } change)
+                    errors.Add(new ValidationError(ChangesValue(change), ValidationErrorType.ExpressionChangesValue, Id, Description));
             }
 
             // 4. Validate Action syntax if present.
