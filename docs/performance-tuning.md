@@ -107,16 +107,16 @@ Choose the right execution method:
 
 ```csharp
 // 5 simple rules: sequential
-workflow.Execute(parameters);
+workflow.Execute(parameter);
 
 // 50 complex rules: parallel
-workflow.ExecuteParallel(parameters);
+workflow.ExecuteParallel(parameter);
 
 // 100 rules hitting HTTP APIs: parallel async
-await workflow.ExecuteParallelAsync(parameters);
+await workflow.ExecuteParallelAsync(parameter);
 
 // 1000 rules: batched
-await foreach (var batch in workflow.ExecuteBufferedAsync(parameters, bufferSize: 100))
+await foreach (var batch in workflow.ExecuteBufferedAsync(parameter, bufferSize: 100))
 {
     ProcessBatch(batch);
 }
@@ -168,7 +168,7 @@ Measure before optimizing:
 
 ```csharp
 var stopwatch = Stopwatch.StartNew();
-var results = workflow.ExecuteParallel(parameters);
+var results = workflow.ExecuteParallel(parameter);
 stopwatch.Stop();
 
 Console.WriteLine($"Executed {workflow.Rules.Count} rules in {stopwatch.ElapsedMilliseconds}ms");

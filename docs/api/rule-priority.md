@@ -42,7 +42,7 @@ var workflow = new Workflow
 };
 
 // Execution order: High → Medium → Low
-var results = workflow.Execute(parameters);
+var results = workflow.Execute(parameter);
 ```
 
 ---

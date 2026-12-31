@@ -30,10 +30,10 @@ var workflow = new Workflow
     Rules = GetRulesFromDatabase() // 100+ rules
 };
 
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Process results as they arrive
-await foreach (var result in workflow.ExecuteAsync(parameters))
+await foreach (var result in workflow.ExecuteAsync(parameter))
 {
     if (!result.Success)
     {
@@ -47,7 +47,7 @@ await foreach (var result in workflow.ExecuteAsync(parameters))
 ### Short-Circuit on First Failure
 
 ```csharp
-await foreach (var result in workflow.ExecuteAsync(parameters))
+await foreach (var result in workflow.ExecuteAsync(parameter))
 {
     if (!result.Success)
     {
@@ -66,7 +66,7 @@ return ValidationSuccess();
 var processed = 0;
 var total = workflow.Rules.Count;
 
-await foreach (var result in workflow.ExecuteAsync(parameters))
+await foreach (var result in workflow.ExecuteAsync(parameter))
 {
     processed++;
     
@@ -92,10 +92,10 @@ var workflow = new Workflow
     Rules = GetRulesFromDatabase() // 1000+ rules
 };
 
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Process 50 rules at a time
-await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize: 50))
+await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize: 50))
 {
     // chunk is RuleResult[]
     await SaveResultsToDatabase(chunk);
@@ -115,7 +115,7 @@ await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize
 // With 10,000 rules, loading all results into memory at once is expensive
 // Buffered execution keeps memory usage constant
 
-await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize: 100))
+await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize: 100))
 {
     // Only 100 RuleResult objects in memory at once
     foreach (var result in chunk)
@@ -138,7 +138,7 @@ var ruleB = new Rule { Description = "B", DependsOnRuleId = ruleA.Id, Expression
 
 // If bufferSize = 1, A is in buffer 0, B is in buffer 1
 // B executes after A completes
-await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize: 1))
+await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize: 1))
 {
     // chunk[0] = result for that batch
 }
@@ -155,7 +155,7 @@ using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
 try
 {
-    var results = await workflow.ExecuteParallelAsync(parameters, cts.Token);
+    var results = await workflow.ExecuteParallelAsync(parameter, cts.Token);
 }
 catch (OperationCanceledException)
 {
@@ -171,7 +171,7 @@ var cts = new CancellationTokenSource();
 // Start long-running rule evaluation
 var task = Task.Run(async () =>
 {
-    await foreach (var result in workflow.ExecuteAsync(parameters, cts.Token))
+    await foreach (var result in workflow.ExecuteAsync(parameter, cts.Token))
     {
         UpdateUI(result);
     }
@@ -186,7 +186,7 @@ buttonCancel.Click += (s, e) => cts.Cancel();
 ```csharp
 using var cts = new CancellationTokenSource();
 
-await foreach (var result in workflow.ExecuteAsync(parameters, cts.Token))
+await foreach (var result in workflow.ExecuteAsync(parameter, cts.Token))
 {
     if (result.RuleDescription == "Critical check" && !result.Success)
     {
@@ -215,7 +215,7 @@ var workflow = new Workflow
 
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-var results = await workflow.ExecuteParallelAsync(parameters, cts.Token);
+var results = await workflow.ExecuteParallelAsync(parameter, cts.Token);
 
 // If any API takes longer than 10 seconds, OperationCanceledException is thrown
 // Otherwise, all 50 results are available

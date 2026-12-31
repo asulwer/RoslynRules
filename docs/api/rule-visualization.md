@@ -40,13 +40,13 @@ var workflow = new Workflow
         new Rule
         {
             Description = "Validate customer",
-            Expression = "customer.IsActive",
+            Expression = "order.Customer.IsActive",
             Id = Guid.Parse("11111111-1111-1111-1111-111111111111")
         },
         new Rule
         {
             Description = "Check inventory",
-            Expression = "inventory.HasStock",
+            Expression = "order.Inventory.HasStock",
             Id = Guid.Parse("22222222-2222-2222-2222-222222222222"),
             DependsOnRuleId = Guid.Parse("11111111-1111-1111-1111-111111111111")
         },

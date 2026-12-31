@@ -111,7 +111,7 @@ uses a direct typed invoke — no `DynamicInvoke`. The snippets below show the
 ### Sequential
 
 ```csharp
-foreach (var result in workflow.Execute(parameters))
+foreach (var result in workflow.Execute(parameter))
 {
     // Results are yielded in dependency order.
 }
@@ -120,13 +120,13 @@ foreach (var result in workflow.Execute(parameters))
 ### Parallel
 
 ```csharp
-RuleResult[] results = workflow.ExecuteParallel(parameters);
+RuleResult[] results = workflow.ExecuteParallel(parameter);
 ```
 
 ### Async
 
 ```csharp
-await foreach (var result in workflow.ExecuteAsync(parameters))
+await foreach (var result in workflow.ExecuteAsync(parameter))
 {
     // Awaitable rules run asynchronously.
 }

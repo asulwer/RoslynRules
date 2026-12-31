@@ -34,14 +34,14 @@ var rule = new Rule
     IsActive = true
 };
 
-var parameters = new RuleParameter("customer", typeof(Customer), customer);
+var parameter = new RuleParameter("customer", typeof(Customer), customer);
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Execute multiple times
-workflow.Execute(parameters);
-workflow.Execute(parameters);
-workflow.Execute(parameters);
+workflow.Execute(parameter);
+workflow.Execute(parameter);
+workflow.Execute(parameter);
 
 // Check metrics
 Console.WriteLine($"Evaluated: {rule.Metrics.EvalCount} times");
@@ -55,7 +55,7 @@ Console.WriteLine($"Last run: {rule.Metrics.LastExecuted}");
 Metrics update via lock-free `Interlocked` operations. Safe for concurrent execution:
 
 ```csharp
-Parallel.For(0, 1000, _ => workflow.Execute(parameters).ToList());
+Parallel.For(0, 1000, _ => workflow.Execute(parameter).ToList());
 
 Console.WriteLine(rule.Metrics.EvalCount); // 1000
 ```
@@ -68,11 +68,11 @@ A "failure" is either:
 
 ```csharp
 var badRule = new Rule { Expression = "x > 0" };
-var parameters = new RuleParameter("x", typeof(int), -1);
+var parameter = new RuleParameter("x", typeof(int), -1);
 var workflow = new Workflow { Rules = { badRule } };
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
-workflow.Execute(parameters); // fails: -1 > 0 is false
+workflow.Execute(parameter); // fails: -1 > 0 is false
 Console.WriteLine(badRule.Metrics.FailureRatePercent); // 100
 ```
 

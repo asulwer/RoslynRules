@@ -50,8 +50,8 @@ var workflow = new Workflow
     }
 };
 
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 
 // result.Success tells you pass/fail
 ```
@@ -78,8 +78,8 @@ var workflow = new Workflow
 };
 
 workflow.Validate();
-workflow.Compile(parameters);
-var results = workflow.Execute(parameters);
+workflow.Compile(parameter);
+var results = workflow.Execute(parameter);
 ```
 
 **When to use:**
@@ -95,7 +95,7 @@ var results = workflow.Execute(parameters);
 
 ```csharp
 // Best for: Few rules, predictable order, low overhead
-foreach (var result in workflow.Execute(parameters))
+foreach (var result in workflow.Execute(parameter))
 {
     Console.WriteLine($"{result.RuleDescription}: {result.Success}");
 }
@@ -110,7 +110,7 @@ foreach (var result in workflow.Execute(parameters))
 
 ```csharp
 // Best for: Many CPU-intensive rules
-var results = workflow.ExecuteParallel(parameters);
+var results = workflow.ExecuteParallel(parameter);
 ```
 
 - All rules execute concurrently
@@ -122,7 +122,7 @@ var results = workflow.ExecuteParallel(parameters);
 
 ```csharp
 // Best for: Many rules, UI updates, early exit
-await foreach (var result in workflow.ExecuteAsync(parameters))
+await foreach (var result in workflow.ExecuteAsync(parameter))
 {
     UpdateUI(result);
     if (!result.Success && result.RuleDescription == "Critical")
@@ -139,7 +139,7 @@ await foreach (var result in workflow.ExecuteAsync(parameters))
 
 ```csharp
 // Best for: Async I/O in rules (HTTP, DB)
-var results = await workflow.ExecuteParallelAsync(parameters);
+var results = await workflow.ExecuteParallelAsync(parameter);
 ```
 
 - Concurrent async execution
@@ -151,7 +151,7 @@ var results = await workflow.ExecuteParallelAsync(parameters);
 
 ```csharp
 // Best for: Large rule sets, batch processing
-await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize: 100))
+await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize: 100))
 {
     await SaveChunkToDatabase(chunk);
 }
@@ -202,8 +202,8 @@ var workflow = new Workflow
     }
 };
 
-workflow.Compile(parameters);
-var results = workflow.Execute(parameters); // Sequential is fine for 5 rules
+workflow.Compile(parameter);
+var results = workflow.Execute(parameter); // Sequential is fine for 5 rules
 ```
 
 ### Example 2: Health Checks (50 rules)
@@ -220,7 +220,7 @@ foreach (var service in services)
     });
 }
 
-var results = await workflow.ExecuteParallelAsync(parameters); // Parallel async for HTTP checks
+var results = await workflow.ExecuteParallelAsync(parameter); // Parallel async for HTTP checks
 ```
 
 ### Example 3: Transaction Screening (200 rules)
@@ -229,7 +229,7 @@ var results = await workflow.ExecuteParallelAsync(parameters); // Parallel async
 // Use Workflow + buffered execution
 var workflow = await LoadWorkflowFromDatabaseAsync("fraud-detection");
 
-await foreach (var chunk in workflow.ExecuteBufferedAsync(parameters, bufferSize: 50))
+await foreach (var chunk in workflow.ExecuteBufferedAsync(parameter, bufferSize: 50))
 {
     await ProcessFraudChunk(chunk);
 }
@@ -249,8 +249,8 @@ var workflow = new Workflow
     }).ToList()
 };
 
-workflow.Compile(parameters);
-var results = workflow.Execute(parameters);
+workflow.Compile(parameter);
+var results = workflow.Execute(parameter);
 ```
 
 ## See Also

@@ -71,8 +71,8 @@ var text = rule.GetLocalizedDescription("fr-FR");
 
 // Execute — result uses localized description
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 Console.WriteLine(result.RuleDescription);
 // "Vérification adulte"
 ```
@@ -109,7 +109,7 @@ foreach (var rule in workflow.Rules)
     rule.DescriptionProvider = provider;
 }
 
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 ```
 
 ## Fallback Chain

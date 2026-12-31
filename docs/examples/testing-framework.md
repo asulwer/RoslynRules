@@ -75,8 +75,8 @@ Use fluent assertions directly on `RuleResult` for concise test code.
 
 ```csharp
 var workflow = new Workflow { Rules = { rule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 
 // Assert success
 result.ShouldPass();
@@ -116,8 +116,8 @@ var parent = new Rule
 };
 
 var workflow = new Workflow { Rules = { parent } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 
 // All children passed
 result.ShouldHaveAllChildrenPass();
@@ -143,8 +143,8 @@ var badRule = new Rule
 };
 
 var workflow = new Workflow { Rules = { badRule } };
-workflow.Compile(parameters);
-var result = workflow.Execute(parameters).First();
+workflow.Compile(parameter);
+var result = workflow.Execute(parameter).First();
 
 // Assert exception type
 result.ShouldHaveThrown<ArgumentException>();
@@ -156,7 +156,7 @@ result.ShouldNotHaveThrown();
 ### Workflow Result Assertions
 
 ```csharp
-var results = workflow.Execute(parameters);
+var results = workflow.Execute(parameter);
 
 // All passed
 results.ShouldAllPass();
@@ -275,9 +275,9 @@ var workflow = new Workflow
 };
 
 workflow.Validate();
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
-var results = workflow.Execute(parameters);
+var results = workflow.Execute(parameter);
 
 // Assert all rules passed
 results.ShouldAllPass();
@@ -300,9 +300,9 @@ var workflow = new Workflow
     }
 };
 
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
-var results = workflow.Execute(parameters).ToList();
+var results = workflow.Execute(parameter).ToList();
 
 // Verify execution order
 results[0].RuleDescription.Should().Be("First");
@@ -318,9 +318,9 @@ var ruleB = new Rule { Description = "B", DependsOnRuleId = ruleA.Id, Expression
 
 var workflow = new Workflow { Rules = new List<Rule> { ruleB, ruleA } };
 workflow.Validate();
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
-var results = workflow.Execute(parameters).ToList();
+var results = workflow.Execute(parameter).ToList();
 
 // Verify dependency executed first
 results[0].RuleDescription.Should().Be("A");
@@ -368,8 +368,8 @@ public void AdultRule_WithAdultCustomer_ShouldPass()
 public void ComplexRule_ShouldBehaveCorrectly()
 {
     var workflow = new Workflow { Rules = { rule } };
-    workflow.Compile(parameters);
-    var result = workflow.Execute(parameters).First();
+    workflow.Compile(parameter);
+    var result = workflow.Execute(parameter).First();
     
     // Built-in assertions for common checks
     result.ShouldPass();
@@ -450,7 +450,7 @@ public void Rule_ShouldCompileSuccessfully()
     var rule = new Rule { Expression = "customer.Age >= 18" };
     var workflow = new Workflow { Rules = { rule } };
 
-    var act = () => workflow.Compile(parameters);
+    var act = () => workflow.Compile(parameter);
     act.Should().NotThrow();
 }
 
@@ -460,7 +460,7 @@ public void Rule_WithSyntaxError_ShouldThrow()
     var rule = new Rule { Expression = "customer.Age >= " }; // Syntax error
     var workflow = new Workflow { Rules = { rule } };
 
-    var act = () => workflow.Compile(parameters);
+    var act = () => workflow.Compile(parameter);
     act.Should().Throw<InvalidOperationException>();
 }
 ```

@@ -17,29 +17,30 @@ Generate dependency diagrams from your workflows for debugging and documentation
 Mermaid diagrams render natively in GitHub/GitLab markdown:
 
 ```csharp
+var validate = new Rule
+{
+    Description = "Validate customer",
+    Expression = "order.Customer.IsActive"
+};
+
+var inventory = new Rule
+{
+    Description = "Check inventory",
+    Expression = "order.Inventory.HasStock",
+    DependsOnRuleId = validate.Id
+};
+
+var discount = new Rule
+{
+    Description = "Apply discount",
+    Expression = "order.Total > 100",
+    DependsOnRuleId = inventory.Id
+};
+
 var workflow = new Workflow
 {
     Description = "Order validation",
-    Rules =
-    {
-        new Rule
-        {
-            Description = "Validate customer",
-            Expression = "customer.IsActive"
-        },
-        new Rule
-        {
-            Description = "Check inventory",
-            Expression = "inventory.HasStock",
-            DependsOnRuleId = workflow.Rules[0].Id
-        },
-        new Rule
-        {
-            Description = "Apply discount",
-            Expression = "order.Total > 100",
-            DependsOnRuleId = workflow.Rules[1].Id
-        }
-    }
+    Rules = { validate, inventory, discount }
 };
 
 Console.WriteLine("```mermaid");

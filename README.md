@@ -149,34 +149,51 @@ var results = workflow.Execute(param);
 
 ## One Parameter per Rule
 
-A rule takes **exactly one** parameter. When a rule needs several values, wrap them
-in a small struct or class and pass one `RuleParameter` of that type; the expression
-then references the wrapper's members. As always, wrap the rule in a workflow and let
-the workflow compile and execute it.
+A rule takes **exactly one** parameter. To use several values, make each one a property of a
+class and read them in the expression through the parameter:
 
 ```csharp
-// Wrap the multiple inputs in a single type
-public record Order(decimal Price, int Quantity);
+// One property for each value the rules need
+public class OrderInput
+{
+    public Customer Customer { get; set; } = new();
+    public decimal Total { get; set; }
+    public string Country { get; set; } = "";
+}
+```
 
+```csharp
 var workflow = new Workflow
 {
     Rules =
     {
         new Rule
         {
-            Description = "Price check",
-            Expression = "order.Price > 0 && order.Quantity > 0",
-            IsActive = true
+            Description = "Adult with a large order",
+            Expression = "input.Customer.Age >= 18 && input.Total > 100"
+        },
+        new Rule
+        {
+            Description = "Free shipping",
+            Expression = "input.Country == \"US\" && input.Total >= 50"
         }
     }
 };
 
-// One parameter: the Order wrapper
-workflow.Compile(new RuleParameter("order", typeof(Order)));
+// Fill in all the values and pass them as one parameter
+var parameter = new RuleParameter("input", typeof(OrderInput), new OrderInput
+{
+    Customer = new Customer { Name = "Alice", Age = 25 },
+    Total = 250m,
+    Country = "US"
+});
 
-var results = workflow.Execute(
-    new RuleParameter("order", typeof(Order), new Order(9.99m, 5)));
+foreach (var result in workflow.Execute(parameter))
+    Console.WriteLine($"{result.RuleDescription}: {result.Success}");
 ```
+
+The name `input` is your choice; it only has to match the first argument of `RuleParameter`. A rule
+doesn't have to use every property, and adding a property later doesn't affect existing rules.
 
 ## Hot Reload
 
@@ -277,7 +294,7 @@ Rules are C# code with all the rights of your app, and there is no sandbox. Only
 
 ## Requirements
 
-- .NET 8.0 or .NET 9.0 (multi-targeted)
+- .NET 10 or later
 - `Microsoft.CodeAnalysis.CSharp` (pulled in via NuGet)
 
 ## License

@@ -35,56 +35,53 @@ public class RegistrationForm
     public string Country { get; set; } = "";
 }
 
-public class ValidationError
-{
-    public string Field { get; set; } = "";
-    public string Message { get; set; } = "";
-}
-
-// A rule takes exactly one parameter — wrap the form and its error list together
+// A rule takes exactly one parameter, so the form and its errors are in one class
 public class RegistrationContext
 {
     public RegistrationForm Form { get; set; } = new();
-    public List<ValidationError> Errors { get; set; } = new();
+    public Dictionary<string, string> Errors { get; } = new();
 }
 ```
 
 ### Rules
 
+An `Action` runs when the `Expression` is true. Each rule therefore looks for a mistake, and its action
+adds the message.
+
 ```csharp
 var emailRule = new Rule
 {
-    Description = "Email format",
-    Expression = @"System.Text.RegularExpressions.Regex.IsMatch(ctx.Form.Email, @""^[^@\s]+@[^@\s]+\.[^@\s]+$"")",
-    Action = @"ctx.Errors.Add(new ValidationError { Field = "Email", Message = "Invalid email format" })"
+    Description = "Invalid email",
+    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(ctx.Form.Email, @""^[^@\s]+@[^@\s]+\.[^@\s]+$"")",
+    Action = "ctx.Errors[\"Email\"] = \"Invalid email format\""
 };
 
 var passwordLengthRule = new Rule
 {
-    Description = "Password length",
-    Expression = "ctx.Form.Password.Length >= 8",
-    Action = @"ctx.Errors.Add(new ValidationError { Field = "Password", Message = "Password must be at least 8 characters" })"
+    Description = "Password too short",
+    Expression = "ctx.Form.Password.Length < 8",
+    Action = "ctx.Errors[\"Password\"] = \"Password must be at least 8 characters\""
 };
 
 var passwordMatchRule = new Rule
 {
-    Description = "Password match",
-    Expression = "ctx.Form.Password == ctx.Form.ConfirmPassword",
-    Action = @"ctx.Errors.Add(new ValidationError { Field = "ConfirmPassword", Message = "Passwords do not match" })"
+    Description = "Passwords differ",
+    Expression = "ctx.Form.Password != ctx.Form.ConfirmPassword",
+    Action = "ctx.Errors[\"ConfirmPassword\"] = \"Passwords do not match\""
 };
 
 var ageRule = new Rule
 {
-    Description = "Minimum age",
-    Expression = "ctx.Form.Age >= 13",
-    Action = @"ctx.Errors.Add(new ValidationError { Field = "Age", Message = "Must be at least 13 years old" })"
+    Description = "Too young",
+    Expression = "ctx.Form.Age < 13",
+    Action = "ctx.Errors[\"Age\"] = \"Must be at least 13 years old\""
 };
 
 var countryRule = new Rule
 {
-    Description = "Supported country",
-    Expression = "new[] { "US", "CA", "UK", "DE" }.Contains(ctx.Form.Country)",
-    Action = @"ctx.Errors.Add(new ValidationError { Field = "Country", Message = "Country not supported" })"
+    Description = "Unsupported country",
+    Expression = "!new[] { \"US\", \"CA\", \"UK\", \"DE\" }.Contains(ctx.Form.Country)",
+    Action = "ctx.Errors[\"Country\"] = \"Country not supported\""
 };
 
 var validationWorkflow = new Workflow
@@ -112,26 +109,27 @@ var parameter = new RuleParameter("ctx", typeof(RegistrationContext), ctx);
 validationWorkflow.Validate();
 validationWorkflow.Compile(parameter);
 
+// ToList runs all rules
 var results = validationWorkflow.Execute(parameter).ToList();
 
-if (results.All(r => r.Success))
+if (ctx.Errors.Count == 0)
 {
     Console.WriteLine("Form is valid!");
 }
 else
 {
-    foreach (var error in ctx.Errors)
+    foreach (var (field, message) in ctx.Errors)
     {
-        Console.WriteLine($"{error.Field}: {error.Message}");
+        Console.WriteLine($"{field}: {message}");
     }
 }
 ```
 
 ### Key Points
 
-- Each rule validates one field
-- `Action` adds error messages only on failure (inverted logic)
-- The `ctx.Errors` list is mutated by rules
+- Each rule looks for one mistake, so here a successful rule means that something is wrong
+- `Action` adds the error message; it runs only when the expression is true
+- The rules fill `ctx.Errors`
 - All rules run — not short-circuited — to collect all errors
 
 ## Transaction Screening
@@ -149,11 +147,11 @@ public class Transaction
     public string MerchantId { get; set; } = "";
     public string CustomerId { get; set; } = "";
     public string Country { get; set; } = "";
-    public bool IsFlagged { get; set; }
+    public bool IsFlagged { get; set; } = true; // until every check has passed
     public string RiskLevel { get; set; } = "low";
 }
 
-// A rule takes exactly one parameter — wrap the transaction and its blacklist together
+// A rule takes exactly one parameter, so the transaction and the blacklist are in one class
 public class ScreeningContext
 {
     public Transaction Transaction { get; set; } = new();
@@ -178,17 +176,16 @@ var checkAmount = new Rule
     Description = "Amount check",
     DependsOnRuleId = validateTransaction.Id,
     Expression = "screen.Transaction.Amount < 10000",
-    Action = "screen.Transaction.RiskLevel = screen.Transaction.Amount > 5000 ? "medium" : "low"",
+    Action = "screen.Transaction.RiskLevel = screen.Transaction.Amount > 5000 ? \"medium\" : \"low\"",
     IsActive = true
 };
 
-// Stage 3: Check merchant reputation
+// Stage 3: Check merchant reputation (depends on the amount check)
 var checkMerchant = new Rule
 {
     Description = "Merchant check",
-    DependsOnRuleId = validateTransaction.Id,
+    DependsOnRuleId = checkAmount.Id,
     Expression = "!screen.Blacklist.Contains(screen.Transaction.MerchantId)",
-    Action = @"screen.Transaction.IsFlagged = true",
     IsActive = true
 };
 
@@ -196,19 +193,18 @@ var checkMerchant = new Rule
 var checkGeography = new Rule
 {
     Description = "Geography check",
-    DependsOnRuleId = checkAmount.Id,
-    Expression = @"!new[] { "CN", "KP", "IR" }.Contains(screen.Transaction.Country)",
-    Action = "screen.Transaction.IsFlagged = true",
+    DependsOnRuleId = checkMerchant.Id,
+    Expression = "!new[] { \"CN\", \"KP\", \"IR\" }.Contains(screen.Transaction.Country)",
     IsActive = true
 };
 
-// Stage 5: Final risk assessment
-var riskAssessment = new Rule
+// Stage 5: Reached only when every check before it succeeded
+var approve = new Rule
 {
-    Description = "Risk assessment",
+    Description = "Approve",
     DependsOnRuleId = checkGeography.Id,
-    Expression = "!screen.Transaction.IsFlagged",
-    Action = @"screen.Transaction.RiskLevel = "approved"",
+    Expression = "true",
+    Action = "screen.Transaction.IsFlagged = false",
     IsActive = true
 };
 
@@ -217,7 +213,7 @@ var fraudWorkflow = new Workflow
     Description = "Fraud detection",
     Rules = new List<Rule>
     {
-        validateTransaction, checkAmount, checkMerchant, checkGeography, riskAssessment
+        validateTransaction, checkAmount, checkMerchant, checkGeography, approve
     }
 };
 ```
@@ -249,15 +245,16 @@ var results = fraudWorkflow.Execute(parameter).ToList();
 Console.WriteLine($"Risk Level: {transaction.RiskLevel}");
 Console.WriteLine($"Flagged: {transaction.IsFlagged}");
 
-// Output: Risk Level: medium, Flagged: False
+// Risk Level: medium
+// Flagged: False
 ```
 
 ### Key Points
 
-- Uses `DependsOnRuleId` for staged evaluation
-- Earlier stages can flag transaction for later stages
+- Uses `DependsOnRuleId` for staged evaluation: when a check does not succeed, the later stages are skipped
+- A transaction starts out flagged, so it stays flagged when any check does not succeed
 - `Action` mutates the transaction object
-- Risk level escalates based on multiple factors
+- The results show which check stopped a transaction
 
 ## Feature Flags
 
@@ -282,24 +279,24 @@ public class UserContext
 var newFeature = new Rule
 {
     Description = "New dashboard",
-    Expression = @"user.Tier == "pro" || user.Tier == "enterprise"",
-    Action = "user.FeatureFlags.Add("new_dashboard")",
+    Expression = "user.Tier == \"pro\" || user.Tier == \"enterprise\"",
+    Action = "user.FeatureFlags.Add(\"new_dashboard\")",
     IsActive = true
 };
 
 var betaFeature = new Rule
 {
     Description = "Beta API",
-    Expression = @"user.Tier == "enterprise" && user.CreatedAt < DateTime.Now.AddYears(-1)",
-    Action = "user.FeatureFlags.Add("beta_api")",
+    Expression = "user.Tier == \"enterprise\" && user.CreatedAt < DateTime.Now.AddYears(-1)",
+    Action = "user.FeatureFlags.Add(\"beta_api\")",
     IsActive = true
 };
 
 var regionalFeature = new Rule
 {
     Description = "EU storage",
-    Expression = @"user.Region == "EU"",
-    Action = "user.FeatureFlags.Add("eu_storage")",
+    Expression = "user.Region == \"EU\"",
+    Action = "user.FeatureFlags.Add(\"eu_storage\")",
     IsActive = true
 };
 
@@ -362,7 +359,7 @@ var consentRule = new Rule
 {
     Description = "GDPR consent",
     Expression = "data.HasConsent && data.ConsentDate.HasValue",
-    Action = @"data.AuditLog.Add($"GDPR consent valid: {data.ConsentDate.Value:yyyy-MM-dd}")",
+    Action = "data.AuditLog.Add($\"GDPR consent valid: {data.ConsentDate.Value:yyyy-MM-dd}\")",
     IsActive = true
 };
 
@@ -370,7 +367,7 @@ var ageRule = new Rule
 {
     Description = "Age verification",
     Expression = "data.IsMinAge",
-    Action = @"data.AuditLog.Add("Age verification passed")",
+    Action = "data.AuditLog.Add(\"Age verification passed\")",
     IsActive = true
 };
 
@@ -378,7 +375,7 @@ var retentionRule = new Rule
 {
     Description = "Data retention",
     Expression = "!data.DataRetentionExpired",
-    Action = @"data.AuditLog.Add("Data retention valid")",
+    Action = "data.AuditLog.Add(\"Data retention valid\")",
     IsActive = true
 };
 
@@ -423,7 +420,7 @@ foreach (var entry in data.AuditLog)
 - `Action` records audit entries
 - All rules run — not short-circuited — for complete audit
 - Results provide clear pass/fail for each regulation
-- Audit trail is immutable record of compliance check
+- The audit trail lists the checks that passed
 
 ## Pricing Engine
 
@@ -470,7 +467,7 @@ var tierDiscount = new Rule
 {
     Description = "Tier discount",
     DependsOnRuleId = baseTotalRule.Id,
-    Expression = @"ctx.CustomerTier == "enterprise"",
+    Expression = "ctx.CustomerTier == \"enterprise\"",
     Action = "ctx.FinalPrice *= 0.85m", // 15% off
     IsActive = true
 };
@@ -543,7 +540,7 @@ public class ContentItem
     public List<string> Violations { get; set; } = new();
 }
 
-// A rule takes exactly one parameter — wrap the item and its banned-word list together
+// A rule takes exactly one parameter, so the item and the banned words are in one class
 public class ModerationContext
 {
     public ContentItem Content { get; set; } = new();
@@ -556,32 +553,33 @@ public class ModerationContext
 ```csharp
 var spamCheck = new Rule
 {
-    Description = "Spam detection",
-    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(ctx.Content.Text, @""(click here|buy now|limited time)"")",
-    Action = @"ctx.Content.Violations.Add("spam"); ctx.Content.Severity = "low"",
+    Description = "Spam",
+    Expression = @"System.Text.RegularExpressions.Regex.IsMatch(ctx.Content.Text, @""(click here|buy now|limited time)"")",
+    Action = "ctx.Content.Violations.Add(\"spam\"); ctx.Content.Severity = \"low\"",
     IsActive = true
 };
 
 var hateSpeechCheck = new Rule
 {
     Description = "Hate speech",
-    Expression = @"!ctx.BannedWords.Any(word => ctx.Content.Text.Contains(word))",
-    Action = @"ctx.Content.Violations.Add("hate_speech"); ctx.Content.Severity = "high"",
+    Expression = "ctx.BannedWords.Any(word => ctx.Content.Text.Contains(word))",
+    Action = "ctx.Content.Violations.Add(\"hate_speech\"); ctx.Content.Severity = \"high\"",
     IsActive = true
 };
 
 var personalInfoCheck = new Rule
 {
-    Description = "PII detection",
-    Expression = @"!System.Text.RegularExpressions.Regex.IsMatch(ctx.Content.Text, @""\b\d{3}-\d{2}-\d{4}\b"")",
-    Action = @"ctx.Content.Violations.Add("pii"); ctx.Content.Severity = "medium"",
+    Description = "Personal information",
+    Expression = @"System.Text.RegularExpressions.Regex.IsMatch(ctx.Content.Text, @""\b\d{3}-\d{2}-\d{4}\b"")",
+    Action = "ctx.Content.Violations.Add(\"pii\"); ctx.Content.Severity = \"medium\"",
     IsActive = true
 };
 
 var moderationWorkflow = new Workflow
 {
     Description = "Content moderation",
-    Rules = new List<Rule> { spamCheck, hateSpeechCheck, personalInfoCheck }
+    // The last rule that finds something sets the severity, so the most serious check is last
+    Rules = new List<Rule> { spamCheck, personalInfoCheck, hateSpeechCheck }
 };
 ```
 
@@ -618,8 +616,8 @@ else
 
 ### Key Points
 
-- Multiple checks run independently
-- Severity escalates based on the worst violation
+- Each rule looks for one problem, so here a successful rule means that something was found
+- The severity is that of the worst violation, because the rules run in this order. Use `Execute` or `ExecuteAsync` for this, not the parallel methods
 - Can use `Action` to auto-tag content for review queues
 - Rules can be updated without deploying code
 

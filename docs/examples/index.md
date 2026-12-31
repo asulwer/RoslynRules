@@ -148,10 +148,10 @@ var rule = new Rule
 };
 
 // Compile normally
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Execute async
-var results = await workflow.ExecuteParallelAsync(parameters);
+var results = await workflow.ExecuteParallelAsync(parameter);
 ```
 
 ## Returning Values
@@ -199,15 +199,15 @@ var workflow = new Workflow
 };
 
 workflow.Validate();
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // All rules evaluated, results in order
-var results = workflow.ExecuteParallel(parameters);
+var results = workflow.ExecuteParallel(parameter);
 ```
 
 ## Dependency Chaining
 
-Chain rules with `DependsOnRuleId` so each upstream rule's `Action` mutates the shared parameter object and downstream rules read those mutated properties. Compiled expressions can only reference the declared parameters — there is no `context` variable inside expression strings.
+Chain rules with `DependsOnRuleId` so each upstream rule's `Action` mutates the shared parameter object and downstream rules read those mutated properties. Compiled expressions can only reference the parameter — there is no `context` variable inside expression strings.
 
 ```csharp
 var authId = Guid.NewGuid();
@@ -323,8 +323,8 @@ var workflow = JsonRuleLoader.LoadWorkflowFromFile("customer-rules.json");
 
 // Validate, compile, execute as normal
 workflow.Validate();
-workflow.Compile(parameters);
-var results = workflow.Execute(parameters);
+workflow.Compile(parameter);
+var results = workflow.Execute(parameter);
 ```
 
 **customer-rules.json:**
@@ -370,7 +370,7 @@ foreach (var rule in loaded.Rules.ToList())
     workflow.Rules.Add(rule);
 }
 
-var results = workflow.ExecuteParallel(parameters);
+var results = workflow.ExecuteParallel(parameter);
 
 foreach (var result in results.Where(r => !r.Success))
 {
@@ -429,10 +429,10 @@ var workflow = new Workflow
     }
 };
 
-workflow.Compile(parameters);
+workflow.Compile(parameter);
 
 // Order: Auth (100) → AuthZ (90) → Email (0) → Audit (-10)
-var results = workflow.Execute(parameters);
+var results = workflow.Execute(parameter);
 ```
 
 **Priority rules:**
@@ -470,7 +470,7 @@ A rule with a `Timeout` runs on a background thread, so it can't touch the user 
 try
 {
     workflow.Validate();
-    workflow.Compile(parameters);
+    workflow.Compile(parameter);
 }
 catch (InvalidOperationException ex)
 {
