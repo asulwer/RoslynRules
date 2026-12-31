@@ -45,6 +45,9 @@ namespace RoslynRules.Models
         private static Delegate CompileDelegate(Compiler.ExpressionCompiler compiler, string text, Type returnType, RuleParameter[] parameters,
             string[]? additionalNamespaces, Compiler.AssemblyReferenceProvider? referenceProvider = null)
         {
+            if (returnType != typeof(void) && Compiler.ExpressionChange.Find(text) is { } change)
+                throw new InvalidOperationException($"It changes a value: '{change}'. {Compiler.ExpressionChange.Advice}");
+
             var listTypes = parameters.Length > 1 ? Array.ConvertAll(parameters, p => p.Type) : null;
             var inputType = listTypes is null ? parameters[0].Type : typeof(object[]);
 

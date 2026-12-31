@@ -21,7 +21,7 @@ public abstract class RulesException : Exception
 
 | Exception | When Thrown |
 |-----------|-------------|
-| `RuleValidationException` | Rule has no Expression, Action, or active children |
+| `RuleValidationException` | Rule has no Expression, Action, or active children, or its expression [changes a value](rule.md#expressions-decide-actions-change) |
 | `CircularReferenceException` | A rule was added below itself, or rules depend on each other in a circle (extends `RuleValidationException`) |
 | `SyntaxErrorException` | Invalid C# syntax in expression or action (extends `RuleValidationException`) |
 | `RuleCompilationException` | A rule does not compile. `RuleId` says which one |
@@ -52,6 +52,7 @@ public record ValidationError(string Message, ValidationErrorType ErrorType, Gui
 | `SyntaxError` | Invalid C# syntax |
 | `DuplicateRuleId` | Duplicate rule IDs |
 | `MissingDependency` | `DependsOnRuleId` points to non-existent rule |
+| `ExpressionChangesValue` | An expression assigns to something. Only an action can do that |
 | `General` | Other validation failure |
 
 ---

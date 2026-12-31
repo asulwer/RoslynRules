@@ -184,6 +184,7 @@ namespace RoslynRules.Tests.AotCompatibility
         [Fact]
         public void Rule_VersionProperties_WorkWithoutCompile()
         {
+            var before = DateTime.UtcNow;
             var rule = new Rule
             {
                 Description = "Test",
@@ -192,12 +193,13 @@ namespace RoslynRules.Tests.AotCompatibility
             };
 
             rule.Version.Should().Be(new RuleVersion(2, 0, 0));
-            rule.CreatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+            rule.CreatedAt.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);
         }
 
         [Fact]
         public void Workflow_VersionProperties_WorkWithoutCompile()
         {
+            var before = DateTime.UtcNow;
             var workflow = new Workflow
             {
                 Description = "Test",
@@ -209,7 +211,7 @@ namespace RoslynRules.Tests.AotCompatibility
             };
 
             workflow.Version.Should().Be(new RuleVersion(3, 1, 0));
-            workflow.CreatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+            workflow.CreatedAt.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);
         }
 
         [Fact]

@@ -36,6 +36,27 @@ Behavior that changed:
 
 ---
 
+## Breaking: expressions can't change values
+
+An expression that assigns to something no longer compiles, and `Validate()` reports it. Move the change to the action:
+
+```csharp
+// Before
+new Rule { Expression = "(order.Discount = order.Total * 0.1m) > 5" };
+
+// After
+new Rule
+{
+    Expression = "order.Total * 0.1m > 5",
+    Action = "order.Discount = order.Total * 0.1m"
+};
+```
+
+An action runs only when the expression is true. If the value must always change, use a rule with only an action. See
+[Expressions Decide, Actions Change](api/rule.md#expressions-decide-actions-change).
+
+---
+
 ## Several parameters
 
 Versions from 2026.6.3 accepted up to 16 parameters, and later ones only a single `RuleParameter`. Now both work: every
